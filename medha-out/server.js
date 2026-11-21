@@ -255,6 +255,145 @@ app.get('/api/chapters', (req, res) => {
   });
 });
 
+// ─── 2.2 ADAPTIVE SURPRISE QUIZ ──────────────────────────────────
+// Use only chapters the student has already practiced. Historically wrong,
+// skipped/returned, slow, and switched questions rank ahead of other questions.
+app.get('/api/surprise-quiz/plan', async (req, res) => {
+  db.get(`
+    SELECT
+      COUNT(DISTINCT e.id) AS exams,
+      COUNT(t.id) AS attempts,
+      COALESCE(SUM(CASE WHEN t.is_correct = 1 THEN 1 ELSE 0 END), 0) AS correct,
+      COALESCE(SUM(CASE WHEN t.is_correct = 0 THEN 1 ELSE 0 END), 0) AS wrong,
+      COALESCE(SUM(CASE WHEN t.switch_count > 0 THEN 1 ELSE 0 END), 0) AS switched,
+      COALESCE(SUM(CASE WHEN t.was_skipped = 1 OR t.answered_at_end = 1 THEN 1 ELSE 0 END), 0) AS skipped_or_returned,
+      COALESCE(SUM(CASE WHEN t.time_taken > 6 THEN 1 ELSE 0 END), 0) AS slow,
+      COUNT(DISTINCT q.chapter_id) AS chapters_covered,
+      COALESCE(AVG(t.time_taken), 0) AS avg_time
+    FROM telemetry_logs t
+    JOIN exam_sessions e ON e.id = t.session_id
+    JOIN questions q ON q.id = t.question_id
+    WHERE e.user_id = 1
+  `, async (err, row) => {
+    if (err) return res.status(500).json({ error: err.message });
+    const attempts = row?.attempts || 0;
+    if (!attempts) {
+      return res.json({
+        quizCount: 0,
+        reason: 'Complete an exam first so AdmitIQ can read the student DNA.',
+        nextDelaySeconds: 0,
+        metrics: { attempts: 0, chaptersCovered: 0 }
+      });
+    }
+
+    const metrics = {
+      exams: row.exams || 0,
+      attempts,
+      accuracy: parseFloat(((row.correct / attempts) * 100).toFixed(1)),
+      wrongRate: parseFloat(((row.wrong / attempts) * 100).toFixed(1)),
+      switchedRate: parseFloat(((row.switched / attempts) * 100).toFixed(1)),
+      hesitationRate: parseFloat(((row.skipped_or_returned / attempts) * 100).toFixed(1)),
+      slowRate: parseFloat(((row.slow / attempts) * 100).toFixed(1)),
+      chaptersCovered: row.chapters_covered || 0,
+      avgTime: parseFloat(Number(row.avg_time || 0).toFixed(1))
+    };
+
+    // The AI decides the weekly dose from the DNA summary, not from raw answers.
+    // The bounded fallback keeps the product usable if no model key is configured.
+    let fallbackCount = 1;
+    if (metrics.accuracy < 55 || metrics.wrongRate >= 45 || metrics.hesitationRate >= 35 || metrics.switchedRate >= 35) fallbackCount = 3;
+    else if (metrics.accuracy < 75 || metrics.hesitationRate >= 20 || metrics.switchedRate >= 20 || metrics.slowRate >= 40) fallbackCount = 2;
+    const fallbackDelay = fallbackCount >= 3 ? 30 : fallbackCount === 2 ? 45 : 60;
+
+    const prompt = `You are AdmitIQ's adaptive study coach. Decide the number of Surprise Quizzes this student should receive this week (Monday to Sunday).
+Return ONLY valid JSON: {"quizCount":1-4,"nextDelaySeconds":30-90,"reason":"short Bangla explanation"}.
+Rules: stronger weakness/friction needs more weekly quizzes; strong mastery needs fewer; never exceed 4 in one week; never choose 0 when the student has exam history.
+Student DNA/progress summary: ${JSON.stringify(metrics)}`;
+    try {
+      const raw = await callQwen(prompt);
+      const cleaned = raw.replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+      const aiPlan = JSON.parse(cleaned);
+      const quizCount = Math.max(1, Math.min(4, parseInt(aiPlan.quizCount, 10) || fallbackCount));
+      const nextDelaySeconds = Math.max(30, Math.min(90, parseInt(aiPlan.nextDelaySeconds, 10) || fallbackDelay));
+      return res.json({ quizCount, nextDelaySeconds, reason: aiPlan.reason || 'আপনার DNA রিপোর্ট অনুযায়ী এই সপ্তাহের রিভিশন ডোজ নির্ধারিত হয়েছে।', metrics, decidedBy: 'ai', quotaPeriod: 'week' });
+    } catch (aiError) {
+      console.warn('Surprise Quiz AI planning fallback:', aiError.message);
+      return res.json({
+        quizCount: fallbackCount,
+        nextDelaySeconds: fallbackDelay,
+        reason: 'আপনার DNA রিপোর্টে যে জায়গাগুলোতে ভুল, দ্বিধা বা অপশন-বদল বেশি—সেগুলোর জন্য এই সপ্তাহের রিভিশন ডোজ নির্ধারিত হয়েছে।',
+        metrics,
+        decidedBy: 'fallback',
+        quotaPeriod: 'week'
+      });
+    }
+  });
+});
+app.get('/api/surprise-quiz', (req, res) => {
+  const limit = 10;
+  db.all(`
+    WITH covered_chapters AS (
+      SELECT DISTINCT q.chapter_id
+      FROM telemetry_logs t
+      JOIN exam_sessions e ON e.id = t.session_id
+      JOIN questions q ON q.id = t.question_id
+      WHERE e.user_id = 1
+    ), behavior AS (
+      SELECT
+        t.question_id,
+        MAX(CASE WHEN t.is_correct = 0 THEN 1 ELSE 0 END) AS was_wrong,
+        MAX(COALESCE(t.switch_count, 0)) AS max_switches,
+        MAX(COALESCE(t.was_skipped, 0)) AS was_skipped,
+        MAX(COALESCE(t.answered_at_end, 0)) AS returned_after_skip,
+        MAX(CASE WHEN t.time_taken > 6 THEN 1 ELSE 0 END) AS was_slow,
+        COUNT(t.id) AS attempts
+      FROM telemetry_logs t
+      JOIN exam_sessions e ON e.id = t.session_id
+      WHERE e.user_id = 1
+      GROUP BY t.question_id
+    )
+    SELECT q.id, q.chapter_id, q.topic_bn, q.topic_en, q.text_bn, q.options_json,
+           q.correct_index, q.explanation_bn, q.trap_hint_bn, c.name_bn AS chapter_name, c.paper,
+           COALESCE(b.was_wrong, 0) AS was_wrong,
+           COALESCE(b.max_switches, 0) AS max_switches,
+           COALESCE(b.was_skipped, 0) AS was_skipped,
+           COALESCE(b.returned_after_skip, 0) AS returned_after_skip,
+           COALESCE(b.was_slow, 0) AS was_slow,
+           COALESCE(b.attempts, 0) AS attempts
+    FROM questions q
+    JOIN chapters c ON q.chapter_id = c.id
+    JOIN covered_chapters cc ON cc.chapter_id = q.chapter_id
+    LEFT JOIN behavior b ON b.question_id = q.id
+    ORDER BY (
+      COALESCE(b.was_wrong, 0) * 100 +
+      COALESCE(b.max_switches, 0) * 25 +
+      COALESCE(b.was_skipped, 0) * 20 +
+      COALESCE(b.returned_after_skip, 0) * 15 +
+      COALESCE(b.was_slow, 0) * 10 +
+      COALESCE(b.attempts, 0) * 2
+    ) DESC, RANDOM()
+    LIMIT ?
+  `, [limit], (err, rows) => {
+    if (err) return res.status(500).json({ error: err.message });
+    const questions = formatQuestions(rows || []).map((question, index) => {
+      const row = rows[index];
+      const signals = [];
+      if (row.was_wrong) signals.push('আগে ভুল হয়েছিল');
+      if (row.max_switches > 0) signals.push('অপশন বদলেছিলেন');
+      if (row.was_skipped) signals.push('প্রশ্নটি এড়িয়ে গিয়েছিলেন');
+      if (row.returned_after_skip) signals.push('পরে ফিরে উত্তর দিয়েছিলেন');
+      if (row.was_slow) signals.push('উত্তর দিতে বেশি সময় লেগেছিল');
+      return { ...question, adaptiveReason: signals.join(' · ') || 'আগে অনুশীলন করা অধ্যায়' };
+    });
+    res.json({
+      questions,
+      total: questions.length,
+      coveredChapterCount: [...new Set((rows || []).map(row => row.chapter_id))].length,
+      message: questions.length ? 'Adaptive surprise quiz ready' : 'Practice an exam first to unlock the adaptive quiz'
+    });
+  });
+});
+
 // ─── 2.5 CHAPTER-WISE COGNITIVE DNA API ───────────────────────────
 app.get('/api/dna/chapters', (req, res) => {
   db.all(`

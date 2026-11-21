@@ -16,11 +16,288 @@ const App = {
   currentRetakeNoteId: null,
   selectedExamLength: 10,
   lastSubmittedSession: null,
+  surpriseQuiz: { questions: [], answers: [], currentIndex: 0, startedAt: 0, submitting: false },
+  surpriseQuizTimer: null,
+  surpriseQuizPlan: null,
 
   async init() {
     this.bindNavEvents();
     await this.loadUser();
     await this.loadChapters();
+    this.scheduleSurpriseQuiz();
+  },
+
+  // ─── SURPRISE REVISION CHALLENGE ────────────────────────────────
+  getSurpriseQuizWeekKey() {
+    const date = new Date();
+    const mondayOffset = (date.getUTCDay() + 6) % 7;
+    date.setUTCDate(date.getUTCDate() - mondayOffset);
+    return date.toISOString().slice(0, 10);
+  },
+
+  async scheduleSurpriseQuiz() {
+    if (this.surpriseQuizTimer || document.getElementById('surpriseQuizModal')?.classList.contains('active')) return;
+    const weekKey = this.getSurpriseQuizWeekKey();
+    if (localStorage.getItem('admitiq_surprise_quiz_week') !== weekKey) {
+      localStorage.setItem('admitiq_surprise_quiz_week', weekKey);
+      localStorage.setItem('admitiq_surprise_quiz_week_count', '0');
+    }
+
+    try {
+      const planRes = await fetch('/api/surprise-quiz/plan');
+      this.surpriseQuizPlan = await planRes.json();
+    } catch (error) {
+      console.warn('Surprise Quiz plan could not load:', error);
+      return;
+    }
+
+    const shownThisWeek = parseInt(localStorage.getItem('admitiq_surprise_quiz_week_count') || '0', 10);
+    if (!this.surpriseQuizPlan?.quizCount || shownThisWeek >= this.surpriseQuizPlan.quizCount) return;
+
+    const baseDelay = (this.surpriseQuizPlan.nextDelaySeconds || 45) * 1000;
+    const delay = Math.max(18000, baseDelay + Math.floor(Math.random() * 20000));
+    this.surpriseQuizTimer = window.setTimeout(() => {
+      this.surpriseQuizTimer = null;
+      this.tryOpenSurpriseQuiz();
+    }, delay);
+  },
+
+  async tryOpenSurpriseQuiz() {
+    const weekKey = this.getSurpriseQuizWeekKey();
+    const shownThisWeek = parseInt(localStorage.getItem('admitiq_surprise_quiz_week_count') || '0', 10);
+    if (localStorage.getItem('admitiq_surprise_quiz_week') !== weekKey || !this.surpriseQuizPlan?.quizCount || shownThisWeek >= this.surpriseQuizPlan.quizCount) return;
+    if (this.currentScreen === 'exam' || document.getElementById('loginModal')?.classList.contains('active') || document.visibilityState !== 'visible') {
+      this.surpriseQuizTimer = window.setTimeout(() => {
+        this.surpriseQuizTimer = null;
+        this.tryOpenSurpriseQuiz();
+      }, 15000);
+      return;
+    }
+
+    try {
+      const res = await fetch('/api/surprise-quiz');
+      const data = await res.json();
+      const questions = data.questions || [];
+      if (questions.length === 0) return;
+
+      this.surpriseQuiz = {
+        questions,
+        answers: [],
+        currentIndex: 0,
+        startedAt: Date.now(),
+        submitting: false,
+        coveredChapterCount: data.coveredChapterCount || 0,
+        isFirstQuiz: localStorage.getItem('admitiq_surprise_quiz_intro_seen') !== '1'
+      };
+      localStorage.setItem('admitiq_surprise_quiz_week_count', String(shownThisWeek + 1));
+      const isFirstQuiz = this.surpriseQuiz.isFirstQuiz;
+      document.getElementById('surpriseQuizWelcomeView').style.display = isFirstQuiz ? 'block' : 'none';
+      document.getElementById('surpriseQuizRunView').style.display = isFirstQuiz ? 'none' : 'block';
+      document.getElementById('surpriseQuizNotesView').style.display = 'none';
+      if (isFirstQuiz) this.renderSurpriseQuizWelcome();
+      else this.renderSurpriseQuiz();
+      const modal = document.getElementById('surpriseQuizModal');
+      modal?.classList.add('active');
+      modal?.setAttribute('aria-hidden', 'false');
+    } catch (error) {
+      console.warn('Surprise quiz could not load:', error);
+    }
+  },
+
+  renderSurpriseQuizWelcome() {
+    const quiz = this.surpriseQuiz;
+    const syllabus = document.getElementById('surpriseQuizWelcomeSyllabus');
+    const weeklyNote = document.getElementById('surpriseQuizWelcomeWeeklyNote');
+    if (syllabus) {
+      const chapters = [...new Set((quiz?.questions || []).map(question => question.chapterName).filter(Boolean))];
+      syllabus.innerHTML = chapters.length
+        ? chapters.map(chapter => `<span class="surprise-quiz-syllabus-pill">${chapter}</span>`).join('')
+        : '<span class="surprise-quiz-syllabus-pill">আগে কভার করা অধ্যায়</span>';
+    }
+    if (weeklyNote) {
+      const planned = this.surpriseQuizPlan?.quizCount || 1;
+      weeklyNote.textContent = `এই সপ্তাহে আপনার DNA রিপোর্ট অনুযায়ী সর্বোচ্চ ${planned}টি Surprise Quiz নির্ধারিত হয়েছে।`;
+    }
+  },
+
+  beginSurpriseQuiz() {
+    if (!this.surpriseQuiz?.questions?.length) return;
+    localStorage.setItem('admitiq_surprise_quiz_intro_seen', '1');
+    document.getElementById('surpriseQuizWelcomeView').style.display = 'none';
+    document.getElementById('surpriseQuizRunView').style.display = 'block';
+    this.surpriseQuiz.startedAt = Date.now();
+    this.renderSurpriseQuiz();
+  },
+
+  renderSurpriseQuiz() {
+    const quiz = this.surpriseQuiz;
+    const question = quiz?.questions?.[quiz.currentIndex];
+    if (!question) return;
+    const topic = document.getElementById('surpriseQuizTopic');
+    const stem = document.getElementById('surpriseQuizQuestion');
+    const options = document.getElementById('surpriseQuizOptions');
+    const feedback = document.getElementById('surpriseQuizFeedback');
+    const progress = document.getElementById('surpriseQuizProgress');
+    const coverage = document.getElementById('surpriseQuizCoverage');
+    const source = document.getElementById('surpriseQuizSource');
+    const nextBtn = document.getElementById('surpriseQuizNextBtn');
+    const letters = ['A', 'B', 'C', 'D'];
+
+    if (progress) progress.textContent = `প্রশ্ন ${quiz.currentIndex + 1} / ${quiz.questions.length}`;
+    if (coverage) coverage.textContent = `${quiz.coveredChapterCount || 'আগে কভার করা'}টি অধ্যায়ের রিভিশন`;
+    if (topic) topic.textContent = `${question.topicBn || question.chapterName || 'জীববিজ্ঞান'} · দ্রুত পরীক্ষা`;
+    if (stem) stem.textContent = question.text || 'এই প্রশ্নটির সঠিক উত্তর বেছে নিন।';
+    if (source) source.textContent = question.adaptiveReason ? `এই প্রশ্নটি বাছাই করা হয়েছে: ${question.adaptiveReason}` : '';
+    if (feedback) {
+      feedback.textContent = '';
+      feedback.className = 'surprise-quiz-feedback';
+    }
+    if (nextBtn) {
+      nextBtn.disabled = true;
+      nextBtn.textContent = quiz.currentIndex === quiz.questions.length - 1 ? 'নোট তৈরি করুন ✨' : 'পরের প্রশ্ন →';
+    }
+    if (options) {
+      options.innerHTML = question.options.map((option, index) => `
+        <button class="surprise-quiz-option" type="button" onclick="App.answerSurpriseQuiz(${index})">
+          <span class="surprise-quiz-option-letter">${letters[index] || index + 1}</span>
+          <span>${option}</span>
+        </button>
+      `).join('');
+    }
+  },
+
+  answerSurpriseQuiz(answerIndex) {
+    const quiz = this.surpriseQuiz;
+    const question = quiz?.questions?.[quiz.currentIndex];
+    if (!question) return;
+    if (quiz.answers[quiz.currentIndex]) return;
+
+    const buttons = document.querySelectorAll('#surpriseQuizOptions .surprise-quiz-option');
+    buttons.forEach((button, index) => {
+      button.disabled = true;
+      if (index === question.correct) button.classList.add('correct');
+      if (index === answerIndex && index !== question.correct) button.classList.add('wrong');
+    });
+
+    quiz.answers[quiz.currentIndex] = {
+      answerIndex,
+      timeTaken: parseFloat(Math.max(0.5, ((Date.now() - quiz.startedAt) / 1000)).toFixed(1))
+    };
+
+    const feedback = document.getElementById('surpriseQuizFeedback');
+    const isCorrect = answerIndex === question.correct;
+    if (feedback) {
+      feedback.textContent = isCorrect
+        ? 'দারুণ! আপনার ধারণা বেশ শক্তিশালী। 🎯'
+        : `চেষ্টা ভালো হয়েছে। সঠিক উত্তর: ${question.options[question.correct]}`;
+      feedback.className = `surprise-quiz-feedback ${isCorrect ? 'success' : 'error'}`;
+    }
+    const nextBtn = document.getElementById('surpriseQuizNextBtn');
+    if (nextBtn) nextBtn.disabled = false;
+  },
+
+  nextSurpriseQuestion() {
+    const quiz = this.surpriseQuiz;
+    if (!quiz || quiz.submitting || !quiz.answers[quiz.currentIndex]) return;
+    if (quiz.currentIndex < quiz.questions.length - 1) {
+      quiz.currentIndex += 1;
+      quiz.startedAt = Date.now();
+      this.renderSurpriseQuiz();
+    } else {
+      this.completeSurpriseQuiz();
+    }
+  },
+
+  async completeSurpriseQuiz() {
+    const quiz = this.surpriseQuiz;
+    if (!quiz || quiz.submitting) return;
+    quiz.submitting = true;
+
+    const nextBtn = document.getElementById('surpriseQuizNextBtn');
+    if (nextBtn) {
+      nextBtn.disabled = true;
+      nextBtn.textContent = 'নোট তৈরি হচ্ছে...';
+    }
+
+    const telemetry = quiz.questions.map((question, index) => {
+      const answer = quiz.answers[index] || { answerIndex: null, timeTaken: 30 };
+      const isCorrect = answer.answerIndex !== null && answer.answerIndex === question.correct;
+      const selectedText = answer.answerIndex === null ? null : question.options[answer.answerIndex];
+      return {
+        questionId: question.id,
+        chapterId: question.chapterId,
+        paper: question.paper,
+        questionText: question.text,
+        options: question.options,
+        correctAnswerIndex: question.correct,
+        finalAnswerIndex: answer.answerIndex,
+        timeTaken: answer.timeTaken,
+        switchCount: 0,
+        clickPath: answer.answerIndex === null ? [] : [answer.answerIndex],
+        wasSkipped: answer.answerIndex === null,
+        answeredAfterSkip: false,
+        answeredAtEnd: false,
+        isCorrect,
+        firstChoiceText: selectedText,
+        finalChoiceText: selectedText,
+        topic: question.topicBn || 'জীববিজ্ঞান',
+        chapterName: question.chapterName || 'জীববিজ্ঞান',
+        explanation: question.explanation || '',
+        trap: question.trap || ''
+      };
+    });
+
+    try {
+      const submitRes = await fetch('/api/exams/submit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chapterId: null, telemetry })
+      });
+      const result = await submitRes.json();
+      if (!submitRes.ok || result.error) throw new Error(result.error || 'Quiz submission failed');
+
+      // Persist the detailed item notes through the same pipeline as standard exams.
+      await fetch('/api/notes/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId: result.sessionId, items: result.classifiedItems })
+      });
+
+      const notesView = document.getElementById('surpriseQuizNotesView');
+      const runView = document.getElementById('surpriseQuizRunView');
+      const summary = document.getElementById('surpriseQuizResultSummary');
+      const notesContainer = document.getElementById('surpriseQuizNotesContainer');
+      if (summary) summary.textContent = `${result.correctCount} / ${result.totalQuestions} সঠিক · ${result.accuracy}% নির্ভুলতা। আপনার ভুল, দ্বিধা ও উত্তর দেওয়ার গতির ভিত্তিতে নোট তৈরি হয়েছে।`;
+      if (notesContainer) Notes.renderNotesToElement(result.sessionNotes, notesContainer);
+      if (runView) runView.style.display = 'none';
+      if (notesView) notesView.style.display = 'block';
+      this.loadChapters();
+    } catch (error) {
+      console.error('Adaptive surprise quiz submission error:', error);
+      quiz.submitting = false;
+      if (nextBtn) {
+        nextBtn.disabled = false;
+        nextBtn.textContent = 'আবার চেষ্টা করুন';
+      }
+      const feedback = document.getElementById('surpriseQuizFeedback');
+      if (feedback) {
+        feedback.textContent = 'নোট তৈরি করা যায়নি। আবার চেষ্টা করুন।';
+        feedback.className = 'surprise-quiz-feedback error';
+      }
+    }
+  },
+
+  closeSurpriseQuiz() {
+    const modal = document.getElementById('surpriseQuizModal');
+    if (modal) {
+      modal.classList.remove('active');
+      modal.setAttribute('aria-hidden', 'true');
+    }
+    this.surpriseQuiz = { questions: [], answers: [], currentIndex: 0, startedAt: 0, submitting: false };
+    document.getElementById('surpriseQuizWelcomeView')?.style.setProperty('display', 'none');
+    document.getElementById('surpriseQuizRunView')?.style.setProperty('display', 'block');
+    document.getElementById('surpriseQuizNotesView')?.style.setProperty('display', 'none');
+    this.scheduleSurpriseQuiz();
   },
 
   // ─── USER & AUTHENTICATION ──────────────────────────────────────

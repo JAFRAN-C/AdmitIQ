@@ -466,6 +466,70 @@
     </div>
   </div>
 
+  <!-- AI-planned adaptive Surprise Quiz -->
+  <div class="app-modal-overlay surprise-quiz-overlay" id="surpriseQuizModal" aria-hidden="true">
+    <div class="app-modal-dialog surprise-quiz-dialog" role="dialog" aria-modal="true" aria-labelledby="surpriseQuizTitle">
+      <button class="modal-close-btn" onclick="App.closeSurpriseQuiz()" aria-label="Close surprise quiz">✕</button>
+      <div class="surprise-quiz-kicker">⚡ Surprise Quiz</div>
+      <div id="surpriseQuizWelcomeView" style="display:none;">
+        <h2>আপনার প্রথম Surprise Quiz 🎯</h2>
+        <p class="surprise-quiz-intro">এটি AdmitIQ-এর একটি ছোট, ব্যক্তিগত রিভিশন পরীক্ষা—আপনার প্রস্তুতির দুর্বল জায়গাগুলো সময়মতো শক্ত করার জন্য।</p>
+        <div class="surprise-quiz-info-grid">
+          <div class="surprise-quiz-info-card">
+            <span class="surprise-quiz-info-icon">কেন?</span>
+            <p>আপনার ভুল, দ্বিধা, বেশি সময় নেওয়া এবং অপশন বদলের অভ্যাস আবার অনুশীলন করিয়ে একই ভুল কমানো।</p>
+          </div>
+          <div class="surprise-quiz-info-card">
+            <span class="surprise-quiz-info-icon">কীভাবে?</span>
+            <p>প্রতি Surprise Quiz-এ ১০টি প্রশ্ন থাকবে। উত্তর শেষে আপনার DNA আচরণ বিশ্লেষণ করে ব্যক্তিগত নোট তৈরি হবে।</p>
+          </div>
+        </div>
+        <div class="surprise-quiz-syllabus-card">
+          <div class="surprise-quiz-syllabus-title">এই Surprise Quiz-এর সিলেবাস</div>
+          <p>শুধু আপনি আগে যে অধ্যায়গুলোতে পরীক্ষা দিয়েছেন, সেসব অধ্যায় থেকে প্রশ্ন আসবে। সবচেয়ে আগে আসবে যেসব প্রশ্নে আপনার ভুল, হ hesitation বা উত্তর-বদল বেশি ছিল:</p>
+          <div id="surpriseQuizWelcomeSyllabus" class="surprise-quiz-syllabus-list"></div>
+        </div>
+        <div class="surprise-quiz-weekly-note" id="surpriseQuizWelcomeWeeklyNote">এই সপ্তাহে আপনার DNA রিপোর্ট অনুযায়ী Surprise Quiz-এর সংখ্যা নির্ধারণ করা হয়েছে।</div>
+        <div class="surprise-quiz-footer surprise-quiz-welcome-footer">
+          <span class="surprise-quiz-timer">📝 ফলাফলের পর ভুলের ধরন অনুযায়ী নোট পাবেন</span>
+          <div class="surprise-quiz-footer-actions">
+            <button class="btn-secondary" onclick="App.closeSurpriseQuiz()">এখন নয়</button>
+            <button class="btn-primary" onclick="App.beginSurpriseQuiz()">Surprise Quiz শুরু করুন →</button>
+          </div>
+        </div>
+      </div>
+      <div id="surpriseQuizRunView">
+        <h2 id="surpriseQuizTitle">আপনার জন্য ১০ প্রশ্নের রিভিশন!</h2>
+        <p class="surprise-quiz-intro">আগে কভার করা অধ্যায় থেকে আপনার ভুল, দ্বিধা ও অপশন-বদলের জায়গাগুলো আবার যাচাই করা হবে।</p>
+        <div class="surprise-quiz-progress-row">
+          <span id="surpriseQuizProgress">প্রশ্ন ১ / ১০</span>
+          <span id="surpriseQuizCoverage">কভার করা অধ্যায় থেকে</span>
+        </div>
+        <div class="surprise-quiz-topic" id="surpriseQuizTopic">জীববিজ্ঞান · দ্রুত পরীক্ষা</div>
+        <h3 class="surprise-quiz-question" id="surpriseQuizQuestion">প্রশ্ন লোড হচ্ছে...</h3>
+        <div class="surprise-quiz-source" id="surpriseQuizSource"></div>
+        <div class="surprise-quiz-options" id="surpriseQuizOptions"></div>
+        <div class="surprise-quiz-feedback" id="surpriseQuizFeedback" role="status" aria-live="polite"></div>
+        <div class="surprise-quiz-footer">
+          <span class="surprise-quiz-timer">🎯 উত্তর দিন, তারপর পরের প্রশ্নে যান</span>
+          <div class="surprise-quiz-footer-actions">
+            <button class="btn-secondary" onclick="App.closeSurpriseQuiz()">এখন নয়</button>
+            <button class="btn-primary" id="surpriseQuizNextBtn" onclick="App.nextSurpriseQuestion()" disabled>পরের প্রশ্ন →</button>
+          </div>
+        </div>
+      </div>
+      <div id="surpriseQuizNotesView" style="display:none;">
+        <h2>আপনার স্মার্ট রিভিশন নোট প্রস্তুত ✨</h2>
+        <p class="surprise-quiz-intro" id="surpriseQuizResultSummary">এই ১০টি প্রশ্নের আচরণ বিশ্লেষণ করে নোট তৈরি করা হয়েছে।</p>
+        <div id="surpriseQuizNotesContainer" class="surprise-quiz-notes-container"></div>
+        <div class="surprise-quiz-footer">
+          <span class="surprise-quiz-timer">📝 নোটস লাইব্রেরিতেও এই ফলাফল সংরক্ষিত হয়েছে</span>
+          <button class="btn-primary" onclick="App.closeSurpriseQuiz(); App.showScreen('notes');">পূর্ণাঙ্গ নোটস দেখুন →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- JAVASCRIPT MODULES -->
   <script src="js/tracker.js"></script>
   <script src="js/dna.js"></script>
