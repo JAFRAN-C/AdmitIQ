@@ -1,0 +1,6 @@
+{
+  "name": "AdmitIQ — বাংলা অ্যাডাপ্টিভ বায়োলজি নোটস",
+  "description": "বাংলাদেশের মেডিকেল ভর্তি পরীক্ষার্থীদের Exam DNA বিশ্লেষণভিত্তিক পার্সোনালাইজড জীববিজ্ঞান নোটস সিস্টেম।",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
