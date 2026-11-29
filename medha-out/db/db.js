@@ -27,9 +27,15 @@ function initSchema() {
           name TEXT NOT NULL,
           email TEXT UNIQUE,
           target_exam TEXT DEFAULT 'Medical Admission',
+          target_college TEXT DEFAULT 'Dhaka Medical College (DMC)',
+          hsc_batch TEXT DEFAULT 'HSC 2026',
           created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )
       `);
+
+      // Backfill profile columns for databases created by an older prototype.
+      db.run(`ALTER TABLE users ADD COLUMN target_college TEXT DEFAULT 'Dhaka Medical College (DMC)'`, () => {});
+      db.run(`ALTER TABLE users ADD COLUMN hsc_batch TEXT DEFAULT 'HSC 2026'`, () => {});
 
       // 2. Chapters (HSC Biology 1st & 2nd Paper)
       db.run(`
@@ -135,15 +141,80 @@ function initSchema() {
           mastered_concepts_json TEXT, /* [{ topic, resolvedFrom, speedSec }] */
           last_exam_session_id INTEGER,
           updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-          FOREIGN KEY (chapter_id) REFERENCES chapters(id)
-        )
+        FOREIGN KEY (chapter_id) REFERENCES chapters(id)
+      )
       `, (err) => {
         if (err) reject(err);
-        else resolve();
+        else {
+          db.run(`
+            CREATE TABLE IF NOT EXISTS surprise_quiz_settings (
+              user_id INTEGER PRIMARY KEY,
+              enabled INTEGER NOT NULL DEFAULT 1,
+              paused_until DATETIME,
+              quiet_start TEXT NOT NULL DEFAULT '22:00',
+              quiet_end TEXT NOT NULL DEFAULT '07:00',
+              updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+              FOREIGN KEY (user_id) REFERENCES users(id)
+            )
+          `);
+          db.run(`
+            CREATE TABLE IF NOT EXISTS surprise_quizzes (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              user_id INTEGER NOT NULL DEFAULT 1,
+              week_key TEXT NOT NULL,
+              sequence_no INTEGER NOT NULL,
+              planned_for DATETIME NOT NULL,
+              available_at DATETIME,
+              status TEXT NOT NULL DEFAULT 'planned',
+              reason TEXT,
+              session_id INTEGER,
+              created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+              delivered_at DATETIME,
+              completed_at DATETIME,
+              UNIQUE(user_id, week_key, sequence_no),
+              FOREIGN KEY (user_id) REFERENCES users(id),
+              FOREIGN KEY (session_id) REFERENCES exam_sessions(id)
+            )
+          `);
+          db.run(`
+            CREATE TABLE IF NOT EXISTS active_exam_locks (
+              user_id INTEGER PRIMARY KEY,
+              started_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+              FOREIGN KEY (user_id) REFERENCES users(id)
+            )
+          `);
+          db.run(`
+            CREATE TABLE IF NOT EXISTS surprise_quiz_topic_state (
+              user_id INTEGER NOT NULL,
+              chapter_id INTEGER NOT NULL,
+              poor_streak INTEGER NOT NULL DEFAULT 0,
+              is_forgotten INTEGER NOT NULL DEFAULT 0,
+              last_accuracy REAL,
+              updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+              PRIMARY KEY (user_id, chapter_id),
+              FOREIGN KEY (user_id) REFERENCES users(id),
+              FOREIGN KEY (chapter_id) REFERENCES chapters(id)
+            )
+          `, (tableErr) => tableErr ? reject(tableErr) : migrateQuestionColumns().then(resolve).catch(reject));
+        }
       });
     });
   });
 }
 
-module.exports = { db, initSchema };
+// Adds 'source' / 'reviewed' to questions so AI-generated questions can be kept
+// separate from the original bank and only shown after review.
+function migrateQuestionColumns() {
+  const addColumn = (sql) => new Promise((res) => {
+    db.run(sql, (err) => {
+      if (err && !/duplicate column/i.test(err.message)) {
+        console.warn('Question column migration warning:', err.message);
+      }
+      res();
+    });
+  });
+  return addColumn(`ALTER TABLE questions ADD COLUMN source TEXT DEFAULT 'human'`)
+    .then(() => addColumn(`ALTER TABLE questions ADD COLUMN reviewed INTEGER DEFAULT 1`));
+}
 
+module.exports = { db, initSchema };

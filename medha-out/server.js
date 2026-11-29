@@ -34,6 +34,12 @@ function formatQuestions(rows) {
   }));
 }
 
+// AI-generated questions (source != 'human') only appear in exams after review,
+// unless AI_QUESTIONS_UNREVIEWED=1 is set (useful for testing).
+const AI_OK = process.env.AI_QUESTIONS_UNREVIEWED === '1'
+  ? '1=1'
+  : "(q.source IS NULL OR q.source = 'human' OR q.reviewed = 1)";
+
 // ─── HELPER: Qwen AI Calling Function ───────────────────────────
 async function callQwen(prompt) {
   const qwenApiKey = process.env.QWEN_API_KEY || process.env.DASHSCOPE_API_KEY;
@@ -86,6 +92,85 @@ async function callQwen(prompt) {
       messages: [{ role: 'user', content: prompt }]
     });
     return fallbackCompletion.choices?.[0]?.message?.content || '';
+  }
+}
+
+const DEFAULT_USER_ID = 1;
+const MAX_SURPRISE_QUIZZES_PER_WEEK = 2;
+
+function getWeekKey(date = new Date()) {
+  const d = new Date(date);
+  const mondayOffset = (d.getUTCDay() + 6) % 7;
+  d.setUTCDate(d.getUTCDate() - mondayOffset);
+  return d.toISOString().slice(0, 10);
+}
+
+function dbGet(sql, params = []) {
+  return new Promise((resolve, reject) => db.get(sql, params, (err, row) => err ? reject(err) : resolve(row)));
+}
+
+function dbAll(sql, params = []) {
+  return new Promise((resolve, reject) => db.all(sql, params, (err, rows) => err ? reject(err) : resolve(rows || [])));
+}
+
+function dbRun(sql, params = []) {
+  return new Promise((resolve, reject) => db.run(sql, params, function (err) {
+    if (err) reject(err);
+    else resolve({ lastID: this.lastID, changes: this.changes });
+  }));
+}
+
+function timeToMinutes(value) {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(value || '');
+  return match ? (Number(match[1]) * 60 + Number(match[2])) : null;
+}
+
+function isWithinQuietHours(now, start, end) {
+  const startMinutes = timeToMinutes(start);
+  const endMinutes = timeToMinutes(end);
+  if (startMinutes === null || endMinutes === null || startMinutes === endMinutes) return false;
+  const current = now.getHours() * 60 + now.getMinutes();
+  return startMinutes < endMinutes
+    ? current >= startMinutes && current < endMinutes
+    : current >= startMinutes || current < endMinutes;
+}
+
+async function ensureSurpriseSettings(userId = DEFAULT_USER_ID) {
+  await dbRun(`INSERT OR IGNORE INTO surprise_quiz_settings (user_id) VALUES (?)`, [userId]);
+  return dbGet(`SELECT * FROM surprise_quiz_settings WHERE user_id = ?`, [userId]);
+}
+
+async function clearStaleExamLock(userId = DEFAULT_USER_ID) {
+  await dbRun(`DELETE FROM active_exam_locks WHERE user_id = ? AND datetime(started_at) < datetime('now', '-2 hours')`, [userId]);
+  return dbGet(`SELECT * FROM active_exam_locks WHERE user_id = ?`, [userId]);
+}
+
+// ─── Notes LLM: hosted Qwen (default) or your own model server ───────────
+// NOTES_BACKEND=local sends the notes prompt to model_server /chat, which runs the
+// base Qwen3-8B WITHOUT the MCQ adapter (the adapter was trained only for MCQs).
+async function callNotesLlm(prompt) {
+  if ((process.env.NOTES_BACKEND || '').toLowerCase() !== 'local') {
+    return callQwen(prompt);
+  }
+  const url = process.env.MODEL_SERVER_URL || 'http://127.0.0.1:8000';
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), parseInt(process.env.NOTES_TIMEOUT_MS) || 180000);
+  try {
+    const r = await fetch(`${url}/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        prompt,
+        max_new_tokens: parseInt(process.env.NOTES_MAX_TOKENS) || 900,
+        temperature: 0.3
+      }),
+      signal: ctrl.signal
+    });
+    if (!r.ok) throw new Error(`model server /chat responded ${r.status}`);
+    const data = await r.json();
+    return data.text || '';
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -269,7 +354,11 @@ app.get('/api/surprise-quiz/plan', async (req, res) => {
       COALESCE(SUM(CASE WHEN t.was_skipped = 1 OR t.answered_at_end = 1 THEN 1 ELSE 0 END), 0) AS skipped_or_returned,
       COALESCE(SUM(CASE WHEN t.time_taken > 6 THEN 1 ELSE 0 END), 0) AS slow,
       COUNT(DISTINCT q.chapter_id) AS chapters_covered,
-      COALESCE(AVG(t.time_taken), 0) AS avg_time
+      COALESCE(AVG(t.time_taken), 0) AS avg_time,
+      (SELECT AVG(recent.accuracy) FROM (SELECT accuracy FROM exam_sessions WHERE user_id = 1 ORDER BY id DESC LIMIT 3) recent) AS recent_accuracy,
+      (SELECT AVG(previous.accuracy) FROM (SELECT accuracy FROM exam_sessions WHERE user_id = 1 ORDER BY id DESC LIMIT 3 OFFSET 3) previous) AS previous_accuracy,
+      (SELECT AVG(recent.avg_time) FROM (SELECT avg_time FROM exam_sessions WHERE user_id = 1 ORDER BY id DESC LIMIT 3) recent) AS recent_avg_time,
+      (SELECT AVG(previous.avg_time) FROM (SELECT avg_time FROM exam_sessions WHERE user_id = 1 ORDER BY id DESC LIMIT 3 OFFSET 3) previous) AS previous_avg_time
     FROM telemetry_logs t
     JOIN exam_sessions e ON e.id = t.session_id
     JOIN questions q ON q.id = t.question_id
@@ -295,25 +384,32 @@ app.get('/api/surprise-quiz/plan', async (req, res) => {
       hesitationRate: parseFloat(((row.skipped_or_returned / attempts) * 100).toFixed(1)),
       slowRate: parseFloat(((row.slow / attempts) * 100).toFixed(1)),
       chaptersCovered: row.chapters_covered || 0,
-      avgTime: parseFloat(Number(row.avg_time || 0).toFixed(1))
+      avgTime: parseFloat(Number(row.avg_time || 0).toFixed(1)),
+      recentAccuracy: row.recent_accuracy === null ? null : parseFloat(Number(row.recent_accuracy).toFixed(1)),
+      previousAccuracy: row.previous_accuracy === null ? null : parseFloat(Number(row.previous_accuracy).toFixed(1)),
+      improvement: row.recent_accuracy !== null && row.previous_accuracy !== null
+        ? parseFloat((Number(row.recent_accuracy) - Number(row.previous_accuracy)).toFixed(1))
+        : 0,
+      recentAvgTime: row.recent_avg_time === null ? null : parseFloat(Number(row.recent_avg_time).toFixed(1)),
+      previousAvgTime: row.previous_avg_time === null ? null : parseFloat(Number(row.previous_avg_time).toFixed(1))
     };
 
     // The AI decides the weekly dose from the DNA summary, not from raw answers.
     // The bounded fallback keeps the product usable if no model key is configured.
     let fallbackCount = 1;
-    if (metrics.accuracy < 55 || metrics.wrongRate >= 45 || metrics.hesitationRate >= 35 || metrics.switchedRate >= 35) fallbackCount = 3;
-    else if (metrics.accuracy < 75 || metrics.hesitationRate >= 20 || metrics.switchedRate >= 20 || metrics.slowRate >= 40) fallbackCount = 2;
-    const fallbackDelay = fallbackCount >= 3 ? 30 : fallbackCount === 2 ? 45 : 60;
+    if (metrics.improvement <= -10 || metrics.accuracy < 55 || metrics.wrongRate >= 45 || metrics.hesitationRate >= 35 || metrics.switchedRate >= 35) fallbackCount = 2;
+    else if (metrics.improvement < 8 || metrics.accuracy < 85 || metrics.hesitationRate >= 20 || metrics.switchedRate >= 20 || metrics.slowRate >= 40) fallbackCount = 2;
+    const fallbackDelay = fallbackCount >= 3 ? 45 : fallbackCount === 2 ? 60 : 90;
 
     const prompt = `You are AdmitIQ's adaptive study coach. Decide the number of Surprise Quizzes this student should receive this week (Monday to Sunday).
-Return ONLY valid JSON: {"quizCount":1-4,"nextDelaySeconds":30-90,"reason":"short Bangla explanation"}.
-Rules: stronger weakness/friction needs more weekly quizzes; strong mastery needs fewer; never exceed 4 in one week; never choose 0 when the student has exam history.
+    Return ONLY valid JSON: {"quizCount":1-2,"nextDelaySeconds":30-90,"reason":"short Bangla explanation"}.
+    Rules: decide the weekly number from recent DNA, improvement or decline, accuracy, hesitation, switching, speed, and repeated difficulty. Improving students should receive fewer quizzes; declining or repeatedly weak students may receive more. Never exceed 2 in one week and never choose 0 when the student has exam history.
 Student DNA/progress summary: ${JSON.stringify(metrics)}`;
     try {
       const raw = await callQwen(prompt);
       const cleaned = raw.replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
       const aiPlan = JSON.parse(cleaned);
-      const quizCount = Math.max(1, Math.min(4, parseInt(aiPlan.quizCount, 10) || fallbackCount));
+      const quizCount = Math.max(1, Math.min(MAX_SURPRISE_QUIZZES_PER_WEEK, parseInt(aiPlan.quizCount, 10) || fallbackCount));
       const nextDelaySeconds = Math.max(30, Math.min(90, parseInt(aiPlan.nextDelaySeconds, 10) || fallbackDelay));
       return res.json({ quizCount, nextDelaySeconds, reason: aiPlan.reason || 'আপনার DNA রিপোর্ট অনুযায়ী এই সপ্তাহের রিভিশন ডোজ নির্ধারিত হয়েছে।', metrics, decidedBy: 'ai', quotaPeriod: 'week' });
     } catch (aiError) {
@@ -329,6 +425,168 @@ Student DNA/progress summary: ${JSON.stringify(metrics)}`;
     }
   });
 });
+
+app.get('/api/surprise-quiz/settings', async (req, res) => {
+  try {
+    const settings = await ensureSurpriseSettings();
+    res.json({
+      enabled: settings.enabled === 1,
+      pausedUntil: settings.paused_until,
+      quietStart: settings.quiet_start,
+      quietEnd: settings.quiet_end
+    });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post('/api/surprise-quiz/settings', async (req, res) => {
+  const { enabled, pausedUntil, quietStart, quietEnd } = req.body || {};
+  if (timeToMinutes(quietStart || '22:00') === null || timeToMinutes(quietEnd || '07:00') === null) {
+    return res.status(400).json({ error: 'Quiet hours must use HH:MM format.' });
+  }
+  try {
+    await ensureSurpriseSettings();
+    await dbRun(`
+      UPDATE surprise_quiz_settings
+      SET enabled = ?, paused_until = ?, quiet_start = ?, quiet_end = ?, updated_at = CURRENT_TIMESTAMP
+      WHERE user_id = ?
+    `, [enabled === false ? 0 : 1, pausedUntil || null, quietStart || '22:00', quietEnd || '07:00', DEFAULT_USER_ID]);
+    res.json({ success: true, ...(await ensureSurpriseSettings()) });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post('/api/exams/active', async (req, res) => {
+  try {
+    await dbRun(`INSERT OR REPLACE INTO active_exam_locks (user_id, started_at) VALUES (?, CURRENT_TIMESTAMP)`, [DEFAULT_USER_ID]);
+    res.json({ active: true });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.delete('/api/exams/active', async (req, res) => {
+  try {
+    await dbRun(`DELETE FROM active_exam_locks WHERE user_id = ?`, [DEFAULT_USER_ID]);
+    res.json({ active: false });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post('/api/surprise-quiz/schedule', async (req, res) => {
+  const requestedCount = Math.max(0, Math.min(MAX_SURPRISE_QUIZZES_PER_WEEK, parseInt(req.body?.quizCount, 10) || 0));
+  const weekKey = getWeekKey();
+  try {
+    const settings = await ensureSurpriseSettings();
+    const now = new Date();
+    const paused = settings.paused_until && new Date(settings.paused_until) > now;
+    if (settings.enabled !== 1 || paused || requestedCount === 0) {
+      return res.json({ scheduled: 0, disabled: settings.enabled !== 1, paused: Boolean(paused), weekKey });
+    }
+    const existing = await dbAll(`SELECT sequence_no FROM surprise_quizzes WHERE user_id = ? AND week_key = ?`, [DEFAULT_USER_ID, weekKey]);
+    const existingNumbers = new Set(existing.map(row => row.sequence_no));
+    if (existingNumbers.size >= requestedCount) {
+      return res.json({ scheduled: 0, weekKey, weeklyLimit: MAX_SURPRISE_QUIZZES_PER_WEEK, reason: 'The AI-planned weekly quota is already scheduled.' });
+    }
+    const lastQuiz = await dbGet(`
+      SELECT planned_for, delivered_at, completed_at, status
+      FROM surprise_quizzes
+      WHERE user_id = ?
+      ORDER BY datetime(COALESCE(completed_at, delivered_at, planned_for, created_at)) DESC
+      LIMIT 1
+    `, [DEFAULT_USER_ID]);
+    const minimumNextTime = lastQuiz
+      ? new Date(new Date(lastQuiz.completed_at || lastQuiz.delivered_at || lastQuiz.planned_for).getTime() + 24 * 60 * 60 * 1000)
+      : new Date();
+    if (lastQuiz && minimumNextTime.getTime() > Date.now()) {
+      return res.json({
+        scheduled: 0,
+        weekKey,
+        weeklyLimit: MAX_SURPRISE_QUIZZES_PER_WEEK,
+        nextEligibleAt: minimumNextTime.toISOString(),
+        reason: 'At least 24 hours must pass between Surprise Quizzes.'
+      });
+    }
+    const firstDelaySeconds = 30 + Math.floor(Math.random() * 60);
+    const plannedFor = new Date(Math.max(Date.now() + firstDelaySeconds * 1000, minimumNextTime.getTime())).toISOString();
+    const nextSequence = existingNumbers.size ? Math.max(...existingNumbers) + 1 : 1;
+    await dbRun(`
+      INSERT OR IGNORE INTO surprise_quizzes (user_id, week_key, sequence_no, planned_for, available_at, status, reason)
+      VALUES (?, ?, ?, ?, ?, 'planned', ?)
+    `, [DEFAULT_USER_ID, weekKey, nextSequence, plannedFor, plannedFor, req.body?.reason || 'AI-planned adaptive revision']);
+    res.json({
+      scheduled: 1,
+      weekKey,
+      weeklyLimit: MAX_SURPRISE_QUIZZES_PER_WEEK,
+      nextEligibleAt: plannedFor,
+      gapHours: 24
+    });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.get('/api/surprise-quiz/status', async (req, res) => {
+  try {
+    const settings = await ensureSurpriseSettings();
+    const activeLock = await clearStaleExamLock();
+    const now = new Date();
+    const paused = settings.paused_until && new Date(settings.paused_until) > now;
+    const quiet = isWithinQuietHours(now, settings.quiet_start, settings.quiet_end);
+    const available = await dbGet(`
+      SELECT * FROM surprise_quizzes
+      WHERE user_id = ? AND week_key = ? AND status = 'planned' AND datetime(planned_for) <= datetime('now')
+      ORDER BY sequence_no ASC LIMIT 1
+    `, [DEFAULT_USER_ID, getWeekKey()]);
+    const blocked = settings.enabled !== 1 || Boolean(paused) || quiet || Boolean(activeLock);
+    if (available && !blocked) {
+      await dbRun(`UPDATE surprise_quizzes SET status = 'available', delivered_at = CURRENT_TIMESTAMP WHERE id = ?`, [available.id]);
+    }
+    res.json({
+      shouldOpen: Boolean(available && !blocked),
+      quizId: available && !blocked ? available.id : null,
+      settings: { enabled: settings.enabled === 1, pausedUntil: settings.paused_until, quietStart: settings.quiet_start, quietEnd: settings.quiet_end },
+      blockedReason: settings.enabled !== 1 ? 'disabled' : paused ? 'paused' : quiet ? 'quiet-hours' : activeLock ? 'active-exam' : null,
+      weeklyLimit: MAX_SURPRISE_QUIZZES_PER_WEEK
+    });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post('/api/surprise-quiz/:id/complete', async (req, res) => {
+  const quizId = Number(req.params.id);
+  const sessionId = Number(req.body?.sessionId);
+  if (!quizId || !sessionId) return res.status(400).json({ error: 'quizId and sessionId are required' });
+  try {
+    const quiz = await dbGet(`SELECT * FROM surprise_quizzes WHERE id = ? AND user_id = ?`, [quizId, DEFAULT_USER_ID]);
+    if (!quiz) return res.status(404).json({ error: 'Surprise Quiz not found' });
+    const chapterResults = await dbAll(`
+      SELECT q.chapter_id, SUM(t.is_correct) AS correct_count, COUNT(*) AS total_count
+      FROM telemetry_logs t JOIN questions q ON q.id = t.question_id
+      WHERE t.session_id = ? GROUP BY q.chapter_id
+    `, [sessionId]);
+    for (const result of chapterResults) {
+      const accuracy = result.total_count ? (result.correct_count / result.total_count) * 100 : 0;
+      const state = await dbGet(`SELECT * FROM surprise_quiz_topic_state WHERE user_id = ? AND chapter_id = ?`, [DEFAULT_USER_ID, result.chapter_id]);
+      const poorStreak = accuracy < 50 ? (state?.poor_streak || 0) + 1 : 0;
+      await dbRun(`
+        INSERT INTO surprise_quiz_topic_state (user_id, chapter_id, poor_streak, is_forgotten, last_accuracy)
+        VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(user_id, chapter_id) DO UPDATE SET poor_streak = excluded.poor_streak, is_forgotten = excluded.is_forgotten, last_accuracy = excluded.last_accuracy, updated_at = CURRENT_TIMESTAMP
+      `, [DEFAULT_USER_ID, result.chapter_id, poorStreak, poorStreak >= 2 ? 1 : 0, accuracy]);
+    }
+    await dbRun(`UPDATE surprise_quizzes SET status = 'completed', session_id = ?, completed_at = CURRENT_TIMESTAMP WHERE id = ?`, [sessionId, quizId]);
+    await dbRun(`DELETE FROM active_exam_locks WHERE user_id = ?`, [DEFAULT_USER_ID]);
+    res.json({ success: true, repeatedPoorResultRequired: true, chapterResults });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
 app.get('/api/surprise-quiz', (req, res) => {
   const limit = 10;
   db.all(`
@@ -364,6 +622,7 @@ app.get('/api/surprise-quiz', (req, res) => {
     JOIN chapters c ON q.chapter_id = c.id
     JOIN covered_chapters cc ON cc.chapter_id = q.chapter_id
     LEFT JOIN behavior b ON b.question_id = q.id
+    WHERE ${AI_OK}
     ORDER BY (
       COALESCE(b.was_wrong, 0) * 100 +
       COALESCE(b.max_switches, 0) * 25 +
@@ -482,7 +741,7 @@ app.get('/api/questions', (req, res) => {
              q.correct_index, q.explanation_bn, q.trap_hint_bn, c.name_bn as chapter_name, c.paper
       FROM questions q
       JOIN chapters c ON q.chapter_id = c.id
-      WHERE q.chapter_id = ?
+      WHERE q.chapter_id = ? AND ${AI_OK}
       ORDER BY RANDOM() LIMIT ?
     `, [chapter_id, count], (err, rows) => {
       if (err) return res.status(500).json({ error: err.message });
@@ -498,7 +757,7 @@ app.get('/api/questions', (req, res) => {
                  q.correct_index, q.explanation_bn, q.trap_hint_bn, c.name_bn as chapter_name, c.paper
           FROM questions q
           JOIN chapters c ON q.chapter_id = c.id
-          WHERE c.paper = (SELECT paper FROM chapters WHERE id = ?) ${placeholders}
+          WHERE c.paper = (SELECT paper FROM chapters WHERE id = ?) AND ${AI_OK} ${placeholders}
           ORDER BY RANDOM() LIMIT ?
         `, [chapter_id, remaining], (err2, moreRows) => {
           const combined = [...rows, ...(moreRows || [])];
@@ -517,8 +776,9 @@ app.get('/api/questions', (req, res) => {
       JOIN chapters c ON q.chapter_id = c.id
     `;
     const params = [];
+    sql += ` WHERE ${AI_OK} `;
     if (paper) {
-      sql += ` WHERE c.paper = ? `;
+      sql += ` AND c.paper = ? `;
       params.push(paper);
     }
     sql += ` ORDER BY RANDOM() LIMIT ? `;
@@ -1321,7 +1581,7 @@ STUDENT EXAM TELEMETRY DATA:
 ${JSON.stringify(formattedItemsForPrompt)}`;
 
     try {
-      const rawOutput = await callQwen(prompt);
+      const rawOutput = await callNotesLlm(prompt);
       let cleaned = rawOutput.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
       if (cleaned.startsWith('```')) {
         cleaned = cleaned.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
@@ -1512,52 +1772,139 @@ app.get('/api/chapters/:id/living-note', (req, res) => {
   });
 });
 
-// ─── 6.2 FULL CHAPTER ADAPTIVE RETAKE GENERATOR ──────────────────
-app.get('/api/chapters/:id/retake', (req, res) => {
-  const chapterId = req.params.id;
 
-  db.get(`SELECT * FROM chapter_living_notes WHERE chapter_id = ?`, [chapterId], (nErr, noteRow) => {
+// ─── AI-GENERATED RETAKE QUESTION VALIDATION ─────────────────────
+function parseAiJson(raw) {
+  const cleaned = String(raw || '')
+    .replace(/<think>[\s\S]*?<\/think>/gi, '')
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  return JSON.parse(cleaned);
+}
+
+function validateGeneratedRetakeQuestion(candidate, chapterId, sourceTexts) {
+  if (!candidate || Number(candidate.chapterId) !== Number(chapterId)) return null;
+  const text = String(candidate.text || candidate.question || '').trim();
+  const options = Array.isArray(candidate.options) ? candidate.options.map(option => String(option || '').trim()) : [];
+  const correct = Number(candidate.correct);
+  const explanation = String(candidate.explanation || '').trim();
+  if (!text || text.length < 12 || text.length > 1200) return null;
+  if (options.length !== 4 || options.some(option => !option) || new Set(options.map(option => option.toLowerCase())).size !== 4) return null;
+  if (!Number.isInteger(correct) || correct < 0 || correct > 3) return null;
+  if (!explanation || explanation.length < 8) return null;
+  const normalizedText = text.toLowerCase().replace(/\s+/g, ' ');
+  if (sourceTexts.some(source => source === normalizedText)) return null;
+  return {
+    chapterId: Number(chapterId),
+    topicBn: String(candidate.topicBn || candidate.topic || 'অ্যাডাপ্টিভ রিটেক').trim().slice(0, 240),
+    text,
+    options,
+    correct,
+    explanation,
+    trap: String(candidate.trap || candidate.trapHint || 'নতুন পরিস্থিতিতে একই ধারণাটি প্রয়োগ করুন।').trim().slice(0, 800)
+  };
+}
+
+async function generateValidatedRetakeQuestions({ chapterId, chapterName, sourceQuestions, targetSignals, count = 5 }) {
+  if (!sourceQuestions.length) return [];
+  const sourceTexts = sourceQuestions.map(question => String(question.text_bn || question.text || '').toLowerCase().replace(/\s+/g, ' ').trim());
+  const prompt = `You are AdmitIQ's biology adaptive-retake question writer. Generate ${count} genuinely new MCQ variations for chapter ${chapterName || chapterId} (chapterId ${chapterId}).
+Target the student's misconception signals: ${JSON.stringify(targetSignals || {})}.
+Use the source questions only to understand the concept; do not copy their wording, numbers, scenarios, or option order. Vary numbers, scenarios, difficulty, and distractors where scientifically valid. Each question must test the same misconception or nearby concept.
+Return ONLY valid JSON in this exact shape: {"questions":[{"chapterId":${Number(chapterId)},"topicBn":"...","text":"...","options":["...","...","...","..."],"correct":0,"explanation":"...","trap":"..."}]}.
+Rules: exactly four distinct options; correct is a zero-based integer; one and only one option is correct; no trick or ambiguous wording; use medically accurate HSC Biology content; write in the same language as the source questions.
+Source questions:\n${JSON.stringify(sourceQuestions.map(q => ({ text: q.text_bn, options: JSON.parse(q.options_json || '[]'), correct: q.correct_index, explanation: q.explanation_bn, trap: q.trap_hint_bn })))}
+Do not include markdown or commentary.`;
+
+  try {
+    const raw = await callQwen(prompt);
+    const parsed = parseAiJson(raw);
+    const candidates = Array.isArray(parsed) ? parsed : parsed.questions;
+    if (!Array.isArray(candidates)) return [];
+    const accepted = [];
+    for (const candidate of candidates.slice(0, count * 2)) {
+      const question = validateGeneratedRetakeQuestion(candidate, chapterId, [...sourceTexts, ...accepted.map(item => item.text.toLowerCase().replace(/\s+/g, ' '))]);
+      if (!question) continue;
+      const inserted = await dbRun(`
+        INSERT INTO questions (chapter_id, topic_bn, topic_en, text_bn, options_json, correct_index, explanation_bn, trap_hint_bn)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `, [question.chapterId, question.topicBn, question.topicBn, question.text, JSON.stringify(question.options), question.correct, question.explanation, question.trap]);
+      accepted.push({ ...question, id: inserted.lastID, paper: sourceQuestions[0].paper, chapterName, adaptiveReason: 'AI তৈরি নতুন ভ্যারিয়েশন · একই ভুল ধারণা যাচাই' });
+      if (accepted.length >= count) break;
+    }
+    return accepted;
+  } catch (error) {
+    console.warn('AI retake generation rejected; using database fallback:', error.message);
+    return [];
+  }
+}
+
+// ─── 6.2 FULL CHAPTER ADAPTIVE RETAKE GENERATOR ──────────────────
+app.get('/api/chapters/:id/retake', async (req, res) => {
+  const chapterId = Number(req.params.id);
+  if (!Number.isInteger(chapterId) || chapterId < 1) return res.status(400).json({ error: 'Invalid chapter id' });
+
+  try {
+    const noteRow = await dbGet(`SELECT * FROM chapter_living_notes WHERE chapter_id = ?`, [chapterId]);
     let priorityQIds = [];
+    let targetSignals = {};
     if (noteRow) {
       try {
         const dangerTraps = JSON.parse(noteRow.danger_traps_json || '[]');
         const compTable = JSON.parse(noteRow.comparison_table_json || '[]');
         const unchart = JSON.parse(noteRow.uncharted_primers_json || '[]');
-
-        // Priority 1: Repeat Traps
-        dangerTraps.filter(t => t.isRepeat).forEach(t => { if (t.questionId) priorityQIds.push(t.questionId); });
-        // Priority 2: Unresolved Danger Traps
-        dangerTraps.forEach(t => { if (t.questionId && !priorityQIds.includes(t.questionId)) priorityQIds.push(t.questionId); });
-        // Priority 3: Confused Comparison Items
-        compTable.filter(c => !c.isResolved).forEach(c => { if (c.questionId && !priorityQIds.includes(c.questionId)) priorityQIds.push(c.questionId); });
-        // Priority 4: Skipped Questions
-        unchart.forEach(u => { if (u.questionId && !priorityQIds.includes(u.questionId)) priorityQIds.push(u.questionId); });
-      } catch (e) {}
+        priorityQIds = [
+          ...dangerTraps.filter(t => t.isRepeat).map(t => t.questionId),
+          ...dangerTraps.map(t => t.questionId),
+          ...compTable.filter(c => !c.isResolved).map(c => c.questionId),
+          ...unchart.map(u => u.questionId)
+        ].filter((id, index, ids) => id && ids.indexOf(id) === index);
+        targetSignals = {
+          masteryPercent: noteRow.mastery_percent,
+          repeatedTraps: dangerTraps.filter(t => t.isRepeat).slice(0, 5),
+          unresolvedComparisons: compTable.filter(c => !c.isResolved).slice(0, 5),
+          skippedTopics: unchart.slice(0, 5)
+        };
+      } catch (error) {
+        console.warn('Could not parse chapter retake signals:', error.message);
+      }
     }
 
-    const limit = 10;
-    const placeholders = priorityQIds.length > 0 ? priorityQIds.map(() => '?').join(',') : '0';
-
-    db.all(`
+    const placeholders = priorityQIds.length ? priorityQIds.map(() => '?').join(',') : '0';
+    const rows = await dbAll(`
       SELECT q.id, q.chapter_id, q.topic_bn, q.topic_en, q.text_bn, q.options_json,
-             q.correct_index, q.explanation_bn, q.trap_hint_bn, c.name_bn as chapter_name, c.paper
-      FROM questions q
-      JOIN chapters c ON q.chapter_id = c.id
-      WHERE q.chapter_id = ?
+             q.correct_index, q.explanation_bn, q.trap_hint_bn, c.name_bn as chapter_name, c.name_en as chapter_name_en, c.paper
+      FROM questions q JOIN chapters c ON q.chapter_id = c.id
+      WHERE q.chapter_id = ? AND ${AI_OK}
       ORDER BY CASE WHEN q.id IN (${placeholders}) THEN 0 ELSE 1 END, RANDOM()
-      LIMIT ?
-    `, [chapterId, ...priorityQIds, limit], (err, rows) => {
-      if (err) return res.status(500).json({ error: err.message });
-      res.json({
-        chapterId: parseInt(chapterId),
-        isAdaptiveRetake: true,
-        version: noteRow ? noteRow.version : 1,
-        examsCount: noteRow ? noteRow.exams_count : 0,
-        targetedWeakSpotsCount: priorityQIds.length,
-        questions: formatQuestions(rows)
-      });
+      LIMIT 8
+    `, [chapterId, ...priorityQIds]);
+    if (!rows.length) return res.json({ chapterId, isAdaptiveRetake: true, generatedCount: 0, questions: [] });
+
+    const generated = await generateValidatedRetakeQuestions({
+      chapterId,
+      chapterName: rows[0].chapter_name_en || rows[0].chapter_name,
+      sourceQuestions: rows.slice(0, 5),
+      targetSignals,
+      count: Math.min(5, rows.length)
     });
-  });
+    const fallback = formatQuestions(rows).map(question => ({ ...question, adaptiveReason: 'আগের দুর্বল প্রশ্নের নিরাপদ ডেটাবেস রিভিশন' }));
+    const questions = [...generated, ...fallback].slice(0, 10);
+    res.json({
+      chapterId,
+      isAdaptiveRetake: true,
+      generatedCount: generated.length,
+      usedFallback: generated.length === 0,
+      version: noteRow ? noteRow.version : 1,
+      examsCount: noteRow ? noteRow.exams_count : 0,
+      targetedWeakSpotsCount: priorityQIds.length,
+      questions
+    });
+  } catch (error) {
+    console.error('Adaptive retake generation failed:', error);
+    res.status(500).json({ error: error.message });
+  }
 });
 
 // ─── 6.3 LEGACY ITEM-LEVEL NOTES API ─────────────────────────────
@@ -1617,58 +1964,45 @@ app.get('/api/notes', (req, res) => {
 });
 
 // ─── 7. ADAPTIVE RETAKE GENERATOR & MASTERY UPDATE ───────────────
-app.post('/api/notes/:id/retake', (req, res) => {
-  const noteId = req.params.id;
-
-  db.get(`SELECT * FROM study_notes WHERE id = ?`, [noteId], (err, noteRow) => {
-    if (err || !noteRow) return res.status(404).json({ error: 'Note not found' });
-
+app.post('/api/notes/:id/retake', async (req, res) => {
+  const noteId = Number(req.params.id);
+  try {
+    const noteRow = await dbGet(`SELECT * FROM study_notes WHERE id = ?`, [noteId]);
+    if (!noteRow) return res.status(404).json({ error: 'Note not found' });
     const content = JSON.parse(noteRow.note_content_json || '{}');
     const confusedOpts = JSON.parse(noteRow.confused_options_json || '[]');
-
-    const triggerQId = content.questionId || 0;
     const chapterId = noteRow.chapter_id;
-
-    let sql = `
-      SELECT q.id, q.chapter_id, q.topic_bn, q.text_bn, q.options_json,
-             q.correct_index, q.explanation_bn, q.trap_hint_bn, c.name_bn as chapter_name
-      FROM questions q
-      JOIN chapters c ON q.chapter_id = c.id
-    `;
-    const params = [];
-    if (chapterId) {
-      sql += ` WHERE q.chapter_id = ? `;
-      params.push(chapterId);
-    }
-    sql += ` ORDER BY CASE WHEN q.id = ? THEN 0 ELSE 1 END, RANDOM() LIMIT 5 `;
-    params.push(triggerQId);
-
-    db.all(sql, params, (err, qRows) => {
-      if (err) return res.status(500).json({ error: err.message });
-
-      const retakeQuestions = qRows.map(r => ({
-        id: r.id,
-        chapterId: r.chapter_id,
-        chapterName: r.chapter_name,
-        topicBn: r.topic_bn,
-        text: r.text_bn,
-        options: JSON.parse(r.options_json),
-        correct: r.correct_index,
-        explanation: r.explanation_bn,
-        trap: r.trap_hint_bn,
-        targetNoteId: noteId,
-        isAdaptiveRetake: true
-      }));
-
-      res.json({
-        noteId,
-        topic: noteRow.topic_name,
-        version: noteRow.version,
-        confusedOptions: confusedOpts,
-        questions: retakeQuestions
-      });
+    if (!chapterId) return res.status(400).json({ error: 'This note is not linked to a chapter' });
+    const triggerQId = Number(content.questionId || 0);
+    const qRows = await dbAll(`
+      SELECT q.id, q.chapter_id, q.topic_bn, q.topic_en, q.text_bn, q.options_json,
+             q.correct_index, q.explanation_bn, q.trap_hint_bn, c.name_bn as chapter_name, c.name_en as chapter_name_en, c.paper
+      FROM questions q JOIN chapters c ON q.chapter_id = c.id
+      WHERE q.chapter_id = ? AND ${AI_OK}
+      ORDER BY CASE WHEN q.id = ? THEN 0 ELSE 1 END, RANDOM() LIMIT 5
+    `, [chapterId, triggerQId]);
+    const generated = await generateValidatedRetakeQuestions({
+      chapterId,
+      chapterName: qRows[0]?.chapter_name_en || qRows[0]?.chapter_name,
+      sourceQuestions: qRows,
+      targetSignals: { topic: noteRow.topic_name, confusedOptions: confusedOpts, noteContent: content },
+      count: Math.min(5, qRows.length)
     });
-  });
+    const fallback = formatQuestions(qRows).map(question => ({ ...question, targetNoteId: noteId, isAdaptiveRetake: true, adaptiveReason: 'আগের নোটের নিরাপদ ডেটাবেস রিভিশন' }));
+    const retakeQuestions = [...generated, ...fallback].slice(0, 5).map(question => ({ ...question, targetNoteId: noteId, isAdaptiveRetake: true }));
+    res.json({
+      noteId,
+      topic: noteRow.topic_name,
+      version: noteRow.version,
+      confusedOptions: confusedOpts,
+      generatedCount: generated.length,
+      usedFallback: generated.length === 0,
+      questions: retakeQuestions
+    });
+  } catch (error) {
+    console.error('Item note AI retake generation failed:', error);
+    res.status(500).json({ error: error.message });
+  }
 });
 
 app.post('/api/notes/:id/retake/complete', (req, res) => {
@@ -1699,6 +2033,215 @@ app.post('/api/notes/:id/retake/complete', (req, res) => {
       });
     });
   });
+});
+
+// ─── AI MCQ GENERATOR ───────────────────────────────────────────────
+// POST /api/mcq/generate  { chapter_id?: number, topic?: string }
+// Returns one AI-generated question in the same shape as /api/questions.
+// Backends (set MCQ_BACKEND in .env):
+//   llm   (default) – hosted Qwen via callQwen() (Groq free tier or DashScope)
+//   local – your fine-tuned TigerLLM LoRA served by model_server/
+// NOTE: model output is NOT fact-checked. Treat it as a practice/draft question.
+const { buildPrompt, parseLlmMcq, shuffleMcq } = require('./mcqLlm');
+const MCQ_BACKEND = (process.env.MCQ_BACKEND || 'llm').toLowerCase();
+const MODEL_SERVER_URL = process.env.MODEL_SERVER_URL || 'http://127.0.0.1:8000';
+
+function getChapterExamples(chapterId, n = 3) {
+  return new Promise((resolve) => {
+    if (!chapterId) return resolve([]);
+    db.all(
+      'SELECT text_bn, options_json, correct_index FROM questions WHERE chapter_id = ? ORDER BY RANDOM() LIMIT ?',
+      [chapterId, n],
+      (err, rows) => {
+        if (err || !rows) return resolve([]);
+        try {
+          resolve(rows.map(r => ({ text: r.text_bn, options: JSON.parse(r.options_json), correct: r.correct_index })));
+        } catch (e) { resolve([]); }
+      }
+    );
+  });
+}
+
+async function generateWithLlm(topicText, chapter) {
+  const examples = await getChapterExamples(chapter && chapter.id);
+  const prompt = buildPrompt(topicText, chapter && chapter.name_bn, examples);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const raw = await callQwen(prompt);
+    const parsed = parseLlmMcq(raw);
+    if (parsed) return shuffleMcq(parsed);
+  }
+  return null;
+}
+
+async function generateWithLocalModel(topicText) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 120000);
+  try {
+    const r = await fetch(`${MODEL_SERVER_URL}/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ topic: topicText }),
+      signal: ctrl.signal
+    });
+    if (!r.ok) throw new Error(`model server responded ${r.status}`);
+    const data = await r.json();
+    return data.ok && data.question ? data.question : null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+app.post('/api/mcq/generate', (req, res) => {
+  const { chapter_id, topic } = req.body || {};
+
+  const run = async (chapter) => {
+    const topicText = (topic && String(topic).trim()) || (chapter && chapter.name_bn) || '';
+    if (!topicText) {
+      return res.status(400).json({ error: 'Provide chapter_id or topic' });
+    }
+    try {
+      const q = MCQ_BACKEND === 'local'
+        ? await generateWithLocalModel(topicText)
+        : await generateWithLlm(topicText, chapter);
+      if (!q) {
+        return res.status(502).json({ error: 'The model did not return a valid MCQ. Try again.' });
+      }
+      return res.json({
+        question: {
+          id: null,
+          ai: true,
+          chapterId: chapter ? chapter.id : null,
+          chapterName: chapter ? chapter.name_bn : null,
+          paper: chapter ? chapter.paper : null,
+          topicBn: topicText,
+          topicEn: chapter ? chapter.name_en : null,
+          text: q.text,
+          options: q.options,
+          correct: q.correct,
+          explanation: q.explanation || '',
+          trap: ''
+        }
+      });
+    } catch (err) {
+      console.error(`MCQ generation (${MCQ_BACKEND}) error:`, err.message);
+      const hint = MCQ_BACKEND === 'local'
+        ? 'AI model server is not reachable. Start the Colab server cell and check MODEL_SERVER_URL in .env'
+        : 'AI request failed. Check GROQ_API_KEY (or QWEN_API_KEY) in .env, or wait a minute if you hit a rate limit.';
+      return res.status(503).json({ error: hint });
+    }
+  };
+
+  if (chapter_id) {
+    db.get('SELECT id, paper, name_bn, name_en FROM chapters WHERE id = ?', [chapter_id], (err, row) => {
+      if (err) return res.status(500).json({ error: err.message });
+      if (!row && !(topic && String(topic).trim())) {
+        return res.status(404).json({ error: 'Chapter not found' });
+      }
+      run(row || null);
+    });
+  } else {
+    run(null);
+  }
+});
+
+// ─── AI QUESTION BANK: generate -> review -> appear in normal exams ─────
+// New AI questions are stored with source='ai-local'/'ai-llm', reviewed=0 and are
+// hidden from exams until approved (see ai-review.html).
+const normText = (t) => String(t || '').replace(/\s+/g, ' ').trim().toLowerCase();
+
+function validateMcqBody(b) {
+  const text = typeof b.text === 'string' ? b.text.trim() : '';
+  const options = Array.isArray(b.options) ? b.options.map(o => String(o).trim()) : [];
+  const correct = Number(b.correct);
+  if (!text) return { error: 'Question text is empty' };
+  if (options.length !== 4 || options.some(o => !o)) return { error: 'Exactly 4 non-empty options required' };
+  if (new Set(options).size !== 4) return { error: 'Options must be different from each other' };
+  if (!Number.isInteger(correct) || correct < 0 || correct > 3) return { error: 'correct must be 0-3' };
+  return { text, options, correct, explanation: typeof b.explanation === 'string' ? b.explanation.trim() : '' };
+}
+
+// POST /api/mcq/bulk-generate { chapter_id, count (1-10), topic?, backend?: 'local'|'llm' }
+app.post('/api/mcq/bulk-generate', async (req, res) => {
+  const { chapter_id, topic } = req.body || {};
+  const count = Math.max(1, Math.min(parseInt(req.body && req.body.count) || 5, 10));
+  const backend = ((req.body && req.body.backend) || 'local').toLowerCase();
+  if (!chapter_id) return res.status(400).json({ error: 'chapter_id is required' });
+  try {
+    const chapter = await dbGet('SELECT id, paper, name_bn, name_en FROM chapters WHERE id = ?', [chapter_id]);
+    if (!chapter) return res.status(404).json({ error: 'Chapter not found' });
+    const topicText = (topic && String(topic).trim()) || chapter.name_bn;
+    const existing = new Set((await dbAll('SELECT text_bn FROM questions WHERE chapter_id = ?', [chapter.id])).map(r => normText(r.text_bn)));
+
+    const ids = [];
+    let skipped = 0, failed = 0, lastError = null;
+    for (let i = 0; i < count; i++) {
+      let q = null;
+      try {
+        q = backend === 'llm' ? await generateWithLlm(topicText, chapter) : await generateWithLocalModel(topicText);
+      } catch (e) {
+        lastError = e.message;
+        break;                      // server unreachable -> stop early
+      }
+      if (!q) { failed++; continue; }
+      if (backend !== 'llm') q = shuffleMcq(q);
+      const key = normText(q.text);
+      if (existing.has(key)) { skipped++; continue; }
+      existing.add(key);
+      const r = await dbRun(
+        `INSERT INTO questions (chapter_id, topic_bn, topic_en, text_bn, options_json, correct_index, explanation_bn, trap_hint_bn, source, reviewed)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+        [chapter.id, topicText, chapter.name_en || null, q.text, JSON.stringify(q.options), q.correct,
+         q.explanation || '', '', backend === 'llm' ? 'ai-llm' : 'ai-local']
+      );
+      ids.push(r.lastID);
+    }
+    if (ids.length === 0 && lastError) {
+      return res.status(503).json({ error: 'AI model server is not reachable (' + lastError + ')' });
+    }
+    res.json({ requested: count, inserted: ids.length, skippedDuplicates: skipped, failed, ids });
+  } catch (err) {
+    console.error('bulk-generate error:', err.message);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET /api/mcq/pending?chapter_id=  -> AI questions waiting for review
+app.get('/api/mcq/pending', async (req, res) => {
+  try {
+    const params = [];
+    let where = "q.source != 'human' AND q.reviewed = 0";
+    if (req.query.chapter_id) { where += ' AND q.chapter_id = ?'; params.push(req.query.chapter_id); }
+    const rows = await dbAll(
+      `SELECT q.id, q.chapter_id, q.topic_bn, q.text_bn, q.options_json, q.correct_index, q.explanation_bn, q.source, c.name_bn AS chapter_name
+       FROM questions q JOIN chapters c ON q.chapter_id = c.id WHERE ${where} ORDER BY q.id DESC LIMIT 100`, params);
+    res.json({ questions: rows.map(r => ({
+      id: r.id, chapterId: r.chapter_id, chapterName: r.chapter_name, topicBn: r.topic_bn, source: r.source,
+      text: r.text_bn, options: JSON.parse(r.options_json), correct: r.correct_index, explanation: r.explanation_bn || ''
+    })) });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// PUT /api/mcq/:id { text, options[4], correct, explanation, approve?: true }  (AI questions only)
+app.put('/api/mcq/:id', async (req, res) => {
+  const v = validateMcqBody(req.body || {});
+  if (v.error) return res.status(400).json({ error: v.error });
+  try {
+    const r = await dbRun(
+      `UPDATE questions SET text_bn = ?, options_json = ?, correct_index = ?, explanation_bn = ?, reviewed = CASE WHEN ? THEN 1 ELSE reviewed END
+       WHERE id = ? AND source != 'human'`,
+      [v.text, JSON.stringify(v.options), v.correct, v.explanation, req.body.approve ? 1 : 0, req.params.id]);
+    if (!r.changes) return res.status(404).json({ error: 'AI question not found' });
+    res.json({ success: true, approved: !!req.body.approve });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// DELETE /api/mcq/:id  (only unreviewed AI questions)
+app.delete('/api/mcq/:id', async (req, res) => {
+  try {
+    const r = await dbRun("DELETE FROM questions WHERE id = ? AND source != 'human' AND reviewed = 0", [req.params.id]);
+    if (!r.changes) return res.status(404).json({ error: 'Unreviewed AI question not found' });
+    res.json({ success: true });
+  } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
 const PORT = process.env.PORT || 3000;

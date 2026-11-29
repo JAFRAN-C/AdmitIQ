@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AdmitIQ — AI প্রশ্ন রিভিউ</title>
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    body { font-family: var(--font-bangla); padding: 24px; max-width: 860px; margin: 0 auto; }
+    .box { background: var(--bg-card); border: 1px solid var(--border-light); border-radius: var(--radius-md); padding: 18px; margin-top: 16px; }
+    select, input, textarea { width: 100%; box-sizing: border-box; background: rgba(0,0,0,.3); border: 1px solid var(--border-light); border-radius: var(--radius-sm); padding: 8px 12px; color: #fff; font: inherit; margin-top: 6px; }
+    textarea { min-height: 60px; resize: vertical; }
+    .row { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+    .row > div { flex: 1; min-width: 160px; }
+    .opt { display: flex; gap: 8px; align-items: center; }
+    .opt input[type=radio] { width: auto; margin: 6px 0 0; }
+    .actions { display: flex; gap: 8px; margin-top: 12px; }
+    .note { color: var(--text-muted); font-size: .85rem; margin-top: 8px; }
+    .tag { font-size: .75rem; color: var(--text-muted); }
+  </style>
+</head>
+<body>
+  <h1>🛠️ AI প্রশ্ন রিভিউ</h1>
+  <p class="note">AI-তৈরি প্রশ্ন অনুমোদনের আগে পরীক্ষায় আসে না। বানান, তথ্য ও সঠিক উত্তর যাচাই করে সংশোধন করুন, তারপর "সংরক্ষণ ও অনুমোদন" চাপুন।</p>
+
+  <div class="box">
+    <div class="row">
+      <div><label>অধ্যায়</label><select id="chapter"></select></div>
+      <div style="max-width:120px"><label>কতটি প্রশ্ন (১–১০)</label><input id="count" type="number" min="1" max="10" value="5"></div>
+      <div style="flex:0"><button class="btn-primary" id="gen" onclick="generate()">তৈরি করুন</button></div>
+    </div>
+    <div class="note" id="status"></div>
+  </div>
+
+  <div id="list"></div>
+
+  <script>
+    const LAB = ['ক', 'খ', 'গ', 'ঘ'];
+    const $ = (id) => document.getElementById(id);
+
+    fetch('/api/chapters').then(r => r.json()).then(d => {
+      (d.all || []).forEach(c => $('chapter').add(new Option(c.name_bn, c.id)));
+      load();
+    });
+    $('chapter').addEventListener('change', load);
+
+    async function generate() {
+      const btn = $('gen');
+      btn.disabled = true;
+      $('status').textContent = 'প্রশ্ন তৈরি হচ্ছে... প্রতিটি প্রশ্নে কয়েক সেকেন্ড লাগে, অপেক্ষা করুন।';
+      try {
+        const r = await fetch('/api/mcq/bulk-generate', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ chapter_id: Number($('chapter').value), count: Number($('count').value) || 5 })
+        });
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.error || 'ত্রুটি');
+        $('status').textContent = `তৈরি: ${d.inserted}, ডুপ্লিকেট বাদ: ${d.skippedDuplicates}, ব্যর্থ: ${d.failed}`;
+        await load();
+      } catch (e) { $('status').textContent = e.message; }
+      btn.disabled = false;
+    }
+
+    async function load() {
+      const d = await (await fetch('/api/mcq/pending?chapter_id=' + $('chapter').value)).json();
+      const list = $('list');
+      list.innerHTML = '';
+      if (!(d.questions || []).length) {
+        const p = document.createElement('p'); p.className = 'note'; p.textContent = 'রিভিউর অপেক্ষায় কোনো প্রশ্ন নেই।'; list.appendChild(p);
+      }
+      (d.questions || []).forEach(q => list.appendChild(card(q)));
+    }
+
+    function card(q) {
+      const box = document.createElement('div'); box.className = 'box';
+      const tag = document.createElement('div'); tag.className = 'tag'; tag.textContent = `#${q.id} · ${q.source}`; box.appendChild(tag);
+
+      const text = document.createElement('textarea'); text.value = q.text; box.appendChild(text);
+      const radio = 'r' + q.id;
+      const optInputs = q.options.map((o, i) => {
+        const row = document.createElement('div'); row.className = 'opt';
+        const rb = document.createElement('input'); rb.type = 'radio'; rb.name = radio; rb.checked = i === q.correct;
+        const inp = document.createElement('input'); inp.value = o; inp.placeholder = LAB[i] + ')';
+        row.appendChild(rb); row.appendChild(inp); box.appendChild(row);
+        return { rb, inp };
+      });
+      const expl = document.createElement('textarea'); expl.value = q.explanation; expl.placeholder = 'ব্যাখ্যা (ঐচ্ছিক)'; box.appendChild(expl);
+
+      const actions = document.createElement('div'); actions.className = 'actions';
+      const ok = document.createElement('button'); ok.className = 'btn-primary'; ok.textContent = 'সংরক্ষণ ও অনুমোদন';
+      const del = document.createElement('button'); del.textContent = 'মুছুন';
+      const msg = document.createElement('span'); msg.className = 'note';
+      actions.appendChild(ok); actions.appendChild(del); actions.appendChild(msg); box.appendChild(actions);
+
+      ok.onclick = async () => {
+        const body = {
+          text: text.value, options: optInputs.map(x => x.inp.value),
+          correct: optInputs.findIndex(x => x.rb.checked), explanation: expl.value, approve: true
+        };
+        const r = await fetch('/api/mcq/' + q.id, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const d = await r.json();
+        if (r.ok) box.remove(); else msg.textContent = d.error || 'ত্রুটি';
+      };
+      del.onclick = async () => {
+        const r = await fetch('/api/mcq/' + q.id, { method: 'DELETE' });
+        if (r.ok) box.remove(); else msg.textContent = 'মোছা যায়নি';
+      };
+      return box;
+    }
+  </script>
+</body>
+</html>

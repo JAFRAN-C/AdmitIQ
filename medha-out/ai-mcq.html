@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AdmitIQ — AI MCQ জেনারেটর</title>
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    body { font-family: var(--font-bangla); padding: 24px; max-width: 760px; margin: 0 auto; }
+    .box { background: var(--bg-card); border: 1px solid var(--border-light); border-radius: var(--radius-md); padding: 20px; margin-top: 16px; }
+    select, input { width: 100%; background: rgba(0,0,0,.3); border: 1px solid var(--border-light); border-radius: var(--radius-sm); padding: 10px 14px; color: #fff; font: inherit; margin-top: 8px; }
+    button { margin-top: 12px; }
+    .opt { display: block; width: 100%; text-align: left; background: var(--bg-subtle); border: 1px solid var(--border-light); border-radius: var(--radius-sm); padding: 10px 14px; color: #fff; font: inherit; margin-top: 8px; cursor: pointer; }
+    .opt.right { border-color: var(--accent-green); background: rgba(16,185,129,.18); }
+    .opt.wrong { border-color: var(--accent-red); background: rgba(239,68,68,.18); }
+    .note { color: var(--text-muted); font-size: .85rem; margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <h1>🤖 AI MCQ জেনারেটর</h1>
+  <div class="box">
+    <label>অধ্যায় (ঐচ্ছিক)</label>
+    <select id="chapter"><option value="">— অধ্যায় নির্বাচন করুন —</option></select>
+    <label style="display:block;margin-top:12px;">অথবা টপিক লিখুন</label>
+    <input id="topic" placeholder="যেমন: কোষ বিভাজন">
+    <button class="btn-primary" id="go" onclick="generate()">প্রশ্ন তৈরি করুন</button>
+    <div class="note" id="status"></div>
+  </div>
+  <div class="box" id="result" style="display:none;"></div>
+
+  <script>
+    const ALL = ['ক', 'খ', 'গ', 'ঘ'];
+    fetch('/api/chapters').then(r => r.json()).then(d => {
+      const sel = document.getElementById('chapter');
+      (d.all || []).forEach(c => sel.add(new Option(c.name_bn, c.id)));
+    });
+
+    async function generate() {
+      const status = document.getElementById('status');
+      const btn = document.getElementById('go');
+      const chapter_id = document.getElementById('chapter').value || undefined;
+      const topic = document.getElementById('topic').value.trim() || undefined;
+      if (!chapter_id && !topic) { status.textContent = 'অধ্যায় নির্বাচন করুন বা টপিক লিখুন।'; return; }
+      btn.disabled = true; status.textContent = 'প্রশ্ন তৈরি হচ্ছে... (কয়েক সেকেন্ড লাগতে পারে)';
+      try {
+        const r = await fetch('/api/mcq/generate', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ chapter_id, topic })
+        });
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.error || 'ত্রুটি');
+        show(d.question); status.textContent = '';
+      } catch (e) { status.textContent = e.message; }
+      btn.disabled = false;
+    }
+
+    function show(q) {
+      const box = document.getElementById('result');
+      box.style.display = 'block';
+      box.innerHTML = '';
+      const h = document.createElement('h3'); h.textContent = q.text; box.appendChild(h);
+      q.options.forEach((o, i) => {
+        const b = document.createElement('button');
+        b.className = 'opt'; b.textContent = ALL[i] + ') ' + o;
+        b.onclick = () => {
+          box.querySelectorAll('.opt').forEach((x, j) => {
+            if (j === q.correct) x.classList.add('right');
+            else if (x === b) x.classList.add('wrong');
+            x.disabled = true;
+          });
+          if (q.explanation) { const p = document.createElement('p'); p.className = 'note'; p.textContent = q.explanation; box.appendChild(p); }
+        };
+        box.appendChild(b);
+      });
+      const n = document.createElement('p'); n.className = 'note';
+      n.textContent = '⚠️ এটি AI-জেনারেটেড প্রশ্ন; উত্তর ও তথ্য যাচাই করে নিন।'; box.appendChild(n);
+    }
+  </script>
+</body>
+</html>

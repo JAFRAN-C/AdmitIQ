@@ -28,54 +28,39 @@ const App = {
   },
 
   // ─── SURPRISE REVISION CHALLENGE ────────────────────────────────
-  getSurpriseQuizWeekKey() {
-    const date = new Date();
-    const mondayOffset = (date.getUTCDay() + 6) % 7;
-    date.setUTCDate(date.getUTCDate() - mondayOffset);
-    return date.toISOString().slice(0, 10);
-  },
-
   async scheduleSurpriseQuiz() {
     if (this.surpriseQuizTimer || document.getElementById('surpriseQuizModal')?.classList.contains('active')) return;
-    const weekKey = this.getSurpriseQuizWeekKey();
-    if (localStorage.getItem('admitiq_surprise_quiz_week') !== weekKey) {
-      localStorage.setItem('admitiq_surprise_quiz_week', weekKey);
-      localStorage.setItem('admitiq_surprise_quiz_week_count', '0');
-    }
-
     try {
       const planRes = await fetch('/api/surprise-quiz/plan');
       this.surpriseQuizPlan = await planRes.json();
+      const settingsRes = await fetch('/api/surprise-quiz/settings');
+      const settings = await settingsRes.json();
+      if (this.surpriseQuizPlan?.quizCount && settings.enabled !== false) {
+        await fetch('/api/surprise-quiz/schedule', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ quizCount: this.surpriseQuizPlan.quizCount, reason: this.surpriseQuizPlan.reason })
+        });
+      }
     } catch (error) {
       console.warn('Surprise Quiz plan could not load:', error);
       return;
     }
-
-    const shownThisWeek = parseInt(localStorage.getItem('admitiq_surprise_quiz_week_count') || '0', 10);
-    if (!this.surpriseQuizPlan?.quizCount || shownThisWeek >= this.surpriseQuizPlan.quizCount) return;
-
-    const baseDelay = (this.surpriseQuizPlan.nextDelaySeconds || 45) * 1000;
-    const delay = Math.max(18000, baseDelay + Math.floor(Math.random() * 20000));
-    this.surpriseQuizTimer = window.setTimeout(() => {
-      this.surpriseQuizTimer = null;
-      this.tryOpenSurpriseQuiz();
-    }, delay);
+    if (!this.surpriseQuizPlan?.quizCount) return;
+    this.surpriseQuizTimer = window.setInterval(() => this.tryOpenSurpriseQuiz(), 15000);
+    await this.tryOpenSurpriseQuiz();
   },
 
   async tryOpenSurpriseQuiz() {
-    const weekKey = this.getSurpriseQuizWeekKey();
-    const shownThisWeek = parseInt(localStorage.getItem('admitiq_surprise_quiz_week_count') || '0', 10);
-    if (localStorage.getItem('admitiq_surprise_quiz_week') !== weekKey || !this.surpriseQuizPlan?.quizCount || shownThisWeek >= this.surpriseQuizPlan.quizCount) return;
     if (this.currentScreen === 'exam' || document.getElementById('loginModal')?.classList.contains('active') || document.visibilityState !== 'visible') {
-      this.surpriseQuizTimer = window.setTimeout(() => {
-        this.surpriseQuizTimer = null;
-        this.tryOpenSurpriseQuiz();
-      }, 15000);
       return;
     }
 
     try {
-      const res = await fetch('/api/surprise-quiz');
+      const statusRes = await fetch('/api/surprise-quiz/status');
+      const status = await statusRes.json();
+      if (!status.shouldOpen || !status.quizId) return;
+      const res = await fetch(`/api/surprise-quiz?quiz_id=${status.quizId}`);
       const data = await res.json();
       const questions = data.questions || [];
       if (questions.length === 0) return;
@@ -87,9 +72,9 @@ const App = {
         startedAt: Date.now(),
         submitting: false,
         coveredChapterCount: data.coveredChapterCount || 0,
+        quizId: status.quizId,
         isFirstQuiz: localStorage.getItem('admitiq_surprise_quiz_intro_seen') !== '1'
       };
-      localStorage.setItem('admitiq_surprise_quiz_week_count', String(shownThisWeek + 1));
       const isFirstQuiz = this.surpriseQuiz.isFirstQuiz;
       document.getElementById('surpriseQuizWelcomeView').style.display = isFirstQuiz ? 'block' : 'none';
       document.getElementById('surpriseQuizRunView').style.display = isFirstQuiz ? 'none' : 'block';
@@ -99,6 +84,10 @@ const App = {
       const modal = document.getElementById('surpriseQuizModal');
       modal?.classList.add('active');
       modal?.setAttribute('aria-hidden', 'false');
+      if (this.surpriseQuizTimer) {
+        clearInterval(this.surpriseQuizTimer);
+        this.surpriseQuizTimer = null;
+      }
     } catch (error) {
       console.warn('Surprise quiz could not load:', error);
     }
@@ -116,7 +105,7 @@ const App = {
     }
     if (weeklyNote) {
       const planned = this.surpriseQuizPlan?.quizCount || 1;
-      weeklyNote.textContent = `এই সপ্তাহে আপনার DNA রিপোর্ট অনুযায়ী সর্বোচ্চ ${planned}টি Surprise Quiz নির্ধারিত হয়েছে।`;
+      weeklyNote.textContent = `আপনার DNA রিপোর্ট ও উন্নতি অনুযায়ী এই সপ্তাহে ${planned}টি পর্যন্ত Surprise Quiz নির্ধারিত হয়েছে। দুটি কুইজের মধ্যে অন্তত ২৪ ঘণ্টা বিরতি থাকবে।`;
     }
   },
 
@@ -256,12 +245,26 @@ const App = {
       const result = await submitRes.json();
       if (!submitRes.ok || result.error) throw new Error(result.error || 'Quiz submission failed');
 
+      await fetch(`/api/surprise-quiz/${quiz.quizId}/complete`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId: result.sessionId })
+      });
+
       // Persist the detailed item notes through the same pipeline as standard exams.
       await fetch('/api/notes/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sessionId: result.sessionId, items: result.classifiedItems })
       });
+
+      if (quiz.quizId) {
+        await fetch(`/api/surprise-quiz/${quiz.quizId}/complete`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sessionId: result.sessionId })
+        });
+      }
 
       const notesView = document.getElementById('surpriseQuizNotesView');
       const runView = document.getElementById('surpriseQuizRunView');
@@ -297,6 +300,46 @@ const App = {
     document.getElementById('surpriseQuizWelcomeView')?.style.setProperty('display', 'none');
     document.getElementById('surpriseQuizRunView')?.style.setProperty('display', 'block');
     document.getElementById('surpriseQuizNotesView')?.style.setProperty('display', 'none');
+    this.scheduleSurpriseQuiz();
+  },
+
+  async loadSurpriseQuizSettings() {
+    try {
+      const res = await fetch('/api/surprise-quiz/settings');
+      const settings = await res.json();
+      const enabled = document.getElementById('surpriseQuizEnabled');
+      const start = document.getElementById('surpriseQuizQuietStart');
+      const end = document.getElementById('surpriseQuizQuietEnd');
+      const paused = document.getElementById('surpriseQuizPausedUntil');
+      if (enabled) enabled.checked = settings.enabled !== false;
+      if (start) start.value = settings.quietStart || '22:00';
+      if (end) end.value = settings.quietEnd || '07:00';
+      if (paused) paused.value = settings.pausedUntil ? settings.pausedUntil.slice(0, 16) : '';
+    } catch (error) {
+      console.warn('Surprise Quiz settings could not load:', error);
+    }
+  },
+
+  async saveSurpriseQuizSettings() {
+    const payload = {
+      enabled: document.getElementById('surpriseQuizEnabled')?.checked !== false,
+      quietStart: document.getElementById('surpriseQuizQuietStart')?.value || '22:00',
+      quietEnd: document.getElementById('surpriseQuizQuietEnd')?.value || '07:00',
+      pausedUntil: document.getElementById('surpriseQuizPausedUntil')?.value || null
+    };
+    const res = await fetch('/api/surprise-quiz/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) throw new Error('Could not save Surprise Quiz settings');
+    if (this.surpriseQuizTimer) {
+      clearInterval(this.surpriseQuizTimer);
+      this.surpriseQuizTimer = null;
+    }
+    await this.loadSurpriseQuizSettings();
+    const status = document.getElementById('surpriseQuizSettingsStatus');
+    if (status) status.textContent = 'সেটিংস সংরক্ষণ হয়েছে।';
     this.scheduleSurpriseQuiz();
   },
 
@@ -660,6 +703,7 @@ const App = {
 
     if (screenId === 'profile') {
       this.renderProfileScreen();
+      this.loadSurpriseQuizSettings();
     }
   },
 
@@ -769,6 +813,7 @@ const App = {
       timerRemaining: 30
     };
 
+    fetch('/api/exams/active', { method: 'POST' }).catch(() => {});
     this.showScreen('exam');
     this.renderBubblesStrip();
     this.loadQuestion(0);
@@ -985,6 +1030,7 @@ const App = {
 
     const exam = this.activeExam;
     if (!exam) return;
+    fetch('/api/exams/active', { method: 'DELETE' }).catch(() => {});
 
     const letters = ['A', 'B', 'C', 'D'];
 

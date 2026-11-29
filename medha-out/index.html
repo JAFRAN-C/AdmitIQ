@@ -404,6 +404,28 @@
         <h3 style="font-size:1.15rem; font-weight:800; color:#fff; margin-bottom:14px;">পূর্ববর্তী সকল পরীক্ষার ইতিহাস 📜</h3>
         <div id="profExamHistoryContainer" style="overflow-x:auto;"></div>
       </div>
+
+      <div style="background:var(--bg-card); border:1px solid var(--border-light); border-radius:var(--radius-lg); padding:24px 28px; margin-top:28px;">
+        <h3 style="font-size:1.15rem; font-weight:800; color:#fff; margin-bottom:6px;">Surprise Quiz নিয়ন্ত্রণ ⚡</h3>
+        <p style="color:var(--text-muted); font-size:0.88rem; margin:0 0 18px;">আপনার DNA, সাম্প্রতিক উন্নতি বা দুর্বলতা দেখে AI প্রতি সপ্তাহে ১–২টি Surprise Quiz-এর মধ্যে সংখ্যা ঠিক করবে। দুটি কুইজের মধ্যে অন্তত ২৪ ঘণ্টা বিরতি থাকবে। সার্ভারে সংরক্ষিত এই সেটিংস সব ডিভাইসে প্রযোজ্য হবে।</p>
+        <div style="display:flex; flex-wrap:wrap; gap:16px; align-items:end;">
+          <label style="display:flex; align-items:center; gap:8px; color:#fff; font-weight:700;">
+            <input type="checkbox" id="surpriseQuizEnabled" onchange="App.saveSurpriseQuizSettings()" checked>
+            Surprise Quiz চালু রাখুন
+          </label>
+          <label style="color:var(--text-dim); font-size:0.82rem; font-weight:700;">Quiet hours শুরু
+            <input type="time" id="surpriseQuizQuietStart" value="22:00" style="display:block; margin-top:5px; padding:8px 10px; border-radius:8px; background:rgba(0,0,0,0.3); color:#fff; border:1px solid var(--border-light);">
+          </label>
+          <label style="color:var(--text-dim); font-size:0.82rem; font-weight:700;">Quiet hours শেষ
+            <input type="time" id="surpriseQuizQuietEnd" value="07:00" style="display:block; margin-top:5px; padding:8px 10px; border-radius:8px; background:rgba(0,0,0,0.3); color:#fff; border:1px solid var(--border-light);">
+          </label>
+          <label style="color:var(--text-dim); font-size:0.82rem; font-weight:700;">Pause until
+            <input type="datetime-local" id="surpriseQuizPausedUntil" style="display:block; margin-top:5px; padding:8px 10px; border-radius:8px; background:rgba(0,0,0,0.3); color:#fff; border:1px solid var(--border-light);">
+          </label>
+          <button class="btn-primary" type="button" onclick="App.saveSurpriseQuizSettings()">সেটিংস সংরক্ষণ করুন</button>
+        </div>
+        <div id="surpriseQuizSettingsStatus" style="color:var(--accent-green); font-size:0.82rem; margin-top:12px;"></div>
+      </div>
     </section>
 
   </main>
