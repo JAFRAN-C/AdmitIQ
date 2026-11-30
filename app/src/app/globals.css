@@ -1,0 +1,34 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: #F3F1EC;
+  --foreground: #0B0F1A;
+}
+
+body {
+  color: var(--foreground);
+  background-color: var(--background);
+  font-family: var(--font-inter), var(--font-noto-bengali), sans-serif;
+  -webkit-font-smoothing: antialiased;
+  min-height: 100vh;
+}
+
+/* Ensure touch targets meet 44px minimum */
+button, a, input, select {
+  min-height: 44px;
+}
+
+/* Focus styling with high contrast */
+*:focus-visible {
+  outline: 2px solid #2F5BFF;
+  outline-offset: 2px;
+}
+
+/* Bengali typography readability */
+.bn-text {
+  font-family: var(--font-noto-bengali), sans-serif;
+  font-size: 1.05rem;
+  line-height: 1.7;
+}
