@@ -112,3 +112,28 @@ This log records all foundational architectural, product, and design decisions m
   - Implemented 16 tables covering profiles, papers, chapters, topics, questions, exams, attempts, pattern_signals, notes, note_jobs, retakes, topic_mastery, plans, subscriptions, waitlist, and audit_log.
   - Implemented `note_jobs` queue to generate and update living notes in the background.
 - **Rationale**: Scalable, multi-tenant Postgres architecture with strict Row Level Security.
+
+---
+
+## 2026-11-30 — Phases 5, 6, 7 & 8 Deliverables
+
+### Decision 10: Unified StudentShell & Navigation Decoupling
+- **Context**: Root `layout.tsx` was conflicting with the public landing page and admin portal layouts.
+- **Decision**: Decoupled root layout into a clean, unconstrained canvas. Created `StudentShell.tsx` which wraps student screens (`/chapters`, `/exam/[examId]`, `/report/[examId]`, `/notes/[chapterId]`, `/retake/[chapterId]`, `/progress`, `/settings`, `/start`, `/login`) with the sticky top header, logo, and mobile navigation container.
+- **Rationale**: Clean separation of concerns between public landing, admin operations, and student exam runner.
+
+### Decision 11: AiProvider Interface with Offline Fallback & Rate Limiting
+- **Context**: App must operate with high reliability without requiring external Colab tunnels or mandatory API keys.
+- **Decision**: Implemented `AiProvider` interface with `GroqAdapter` (calling hosted Qwen) and `FallbackAdapter` (providing deterministic, high-quality Bengali cognitive explanations from textbook facts). Implemented `/api/ai/tutor` with Zod validation and IP-based rate limiting, wired to `AiTutorModal.tsx` in the exam report.
+- **Rationale**: Zero failure mode: if Groq is slow, timed out, or key is missing, student receives immediate, textbook-accurate explanation without error.
+
+### Decision 12: Admission Countdown & Real Hall Pressure Mode
+- **Context**: Students face a 36-second per question constraint in the actual MBBS admission test (100 questions in 60 minutes).
+- **Decision**:
+  - Built `ExamDateTracker.tsx` displaying real countdowns to DGHS MBBS, BDS, and AFMC exams with seat counts and form deadline notices.
+  - Added "হল প্রেশার" (Hall Pressure Mode) toggle to CBT Runner with per-question 36-second countdown, real-time color-coded tension bar (green $\rightarrow$ amber $\rightarrow$ red), and automatic timeout handling.
+- **Rationale**: Bridges the critical psychological gap between casual home practice and the high-stakes admission exam hall.
+
+### Decision 13: Local-Only Commits & Strict Git Discipline
+- **Decision**: All work is committed locally with User ID `232-35-433`. No code is pushed to remote GitHub repositories without explicit user authorization.
+
