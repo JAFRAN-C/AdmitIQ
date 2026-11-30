@@ -5,12 +5,14 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ExamReportSummary, PatternTile } from "@/engine/reportAggregator";
 import { toBanglaNumber, formatScoreBn } from "@/lib/utils";
-import { ArrowRight, BookOpen, AlertCircle, Award, RotateCcw } from "lucide-react";
+import { ArrowRight, BookOpen, AlertCircle, Award, RotateCcw, Sparkles } from "lucide-react";
 import { StudentShell } from "@/components/StudentShell";
+import { AiTutorModal } from "@/components/AiTutorModal";
 
 export default function ReportPage({ params }: { params: Promise<{ examId: string }> }) {
   const [report, setReport] = useState<ExamReportSummary | null>(null);
   const [selectedTile, setSelectedTile] = useState<PatternTile | null>(null);
+  const [isTutorOpen, setIsTutorOpen] = useState(false);
   const searchParams = useSearchParams();
   const chapterId = searchParams.get("chapterId") || "1";
 
@@ -121,6 +123,18 @@ export default function ReportPage({ params }: { params: Promise<{ examId: strin
                 ? "সঠিক উত্তর দিয়েছ।"
                 : "ভুল হয়েছে, কনসেপ্ট রিভিশন প্রয়োজন।"}
             </p>
+            {!selectedTile.isCorrect && (
+              <div className="pt-1.5">
+                <button
+                  type="button"
+                  onClick={() => setIsTutorOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-accent text-white font-medium text-xs hover:bg-accent-hover transition-colors shadow-xs"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>কেন ভুল হলো? (AI ব্যাখ্যা)</span>
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -151,6 +165,20 @@ export default function ReportPage({ params }: { params: Promise<{ examId: strin
           </Link>
         </div>
       </div>
+
+      {/* AI Tutor Modal */}
+      {selectedTile && (
+        <AiTutorModal
+          isOpen={isTutorOpen}
+          onClose={() => setIsTutorOpen(false)}
+          questionText={`অধ্যায় ${toBanglaNumber(chapterId)}-এর প্রশ্ন #${toBanglaNumber(selectedTile.index)}`}
+          options={["বিকল্প ১", "বিকল্প ২", "বিকল্প ৩", "বিকল্প ৪"]}
+          studentChoiceIndex={0}
+          correctChoiceIndex={1}
+          topic={selectedTile.labelBn}
+          explanation="মেডিকেল ভর্তি পরীক্ষায় এই প্রশ্নের সঠিক তথ্যটি জানা বাধ্যতামূলক।"
+        />
+      )}
     </StudentShell>
   );
 }
