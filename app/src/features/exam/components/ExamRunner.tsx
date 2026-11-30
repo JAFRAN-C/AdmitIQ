@@ -28,6 +28,8 @@ export function ExamRunner({
   const router = useRouter();
   const [currentIndex, setCurrentIndex] = useState(0);
   const [remainingSeconds, setRemainingSeconds] = useState(durationMinutes * 60);
+  const [isPressureMode, setIsPressureMode] = useState(false);
+  const [questionSecondsRemaining, setQuestionSecondsRemaining] = useState(36);
 
   // Per-question tracking state
   const [answers, setAnswers] = useState<Record<number, number>>({});
@@ -40,7 +42,26 @@ export function ExamRunner({
   // Question timer
   useEffect(() => {
     questionStartTimeRef.current = Date.now();
+    setQuestionSecondsRemaining(36);
   }, [currentIndex]);
+
+  // Pressure mode question countdown
+  useEffect(() => {
+    if (!isPressureMode) return;
+
+    const qInterval = setInterval(() => {
+      setQuestionSecondsRemaining((prev) => {
+        if (prev <= 1) {
+          // Time expired for this question: record timeout and advance
+          handleSkip();
+          return 36;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => clearInterval(qInterval);
+  }, [isPressureMode, currentIndex]);
 
   // Overall countdown timer
   useEffect(() => {
@@ -155,6 +176,9 @@ export function ExamRunner({
         totalCount={questions.length}
         remainingSeconds={remainingSeconds}
         onSkip={handleSkip}
+        isPressureMode={isPressureMode}
+        onTogglePressureMode={() => setIsPressureMode(!isPressureMode)}
+        questionSecondsRemaining={questionSecondsRemaining}
       />
 
       <QuestionCard

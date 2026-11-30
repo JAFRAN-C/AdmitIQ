@@ -3,6 +3,7 @@ import { CHAPTERS } from "@/content/chapters";
 import { toBanglaNumber } from "@/lib/utils";
 import { BarChart2, Award, Clock, ArrowRight } from "lucide-react";
 import { StudentShell } from "@/components/StudentShell";
+import { ExamDateTracker } from "@/features/tracker/ExamDateTracker";
 
 export default function ProgressPage() {
   return (
@@ -16,6 +17,9 @@ export default function ProgressPage() {
             প্রতিটি অধ্যায়ের নির্ভুলতা ও উত্তরের গতির ধারাবাহিক রিপোর্ট
           </p>
         </div>
+
+        {/* Admission Countdown Tracker */}
+        <ExamDateTracker />
 
         {/* Aggregate Stats */}
         <div className="grid grid-cols-3 gap-2.5 sm:gap-3">

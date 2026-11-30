@@ -3,8 +3,8 @@ import { NCTB_CHAPTERS } from "@/content/nctbSyllabus";
 import { QUESTIONS_BANK } from "@/content/questionsBank";
 import { toBanglaNumber } from "@/lib/utils";
 import { ArrowRight, BookOpen, AlertCircle, CheckCircle2 } from "lucide-react";
-
 import { StudentShell } from "@/components/StudentShell";
+import { ExamDateTracker } from "@/features/tracker/ExamDateTracker";
 
 export default function ChaptersPage() {
   const MIN_APPROVED = 30;
@@ -29,6 +29,9 @@ export default function ChaptersPage() {
           অফিসিয়াল NCTB এইচএসসি জীববিজ্ঞান ১ম ও ২য় পত্রের ২৪টি অধ্যায়। প্রতিটি অধ্যায়ে ন্যূনতম ৩০টি প্রশ্ন যুক্ত হলে শিক্ষার্থীরা পরীক্ষা দিতে পারে।
         </p>
       </div>
+
+      {/* Target Admission Exam Tracker */}
+      <ExamDateTracker />
 
       {/* Botany */}
       <section className="space-y-3">
