@@ -69,9 +69,12 @@ export function selectRetakeNoteTargets(
   targetCount: number = 5
 ): RetakeNoteTarget[] {
   const noteByQ = new Map(notes.map((n) => [n.questionId, n]));
-  const sorted = [...attempts].sort(
-    (a, b) => (SIGNAL_PRIORITY[a.signalNumber] ?? 99) - (SIGNAL_PRIORITY[b.signalNumber] ?? 99)
-  );
+  const sorted = [...attempts].sort((a, b) => {
+    const aHasNote = noteByQ.get(a.questionId)?.status === "ready" ? 0 : 1;
+    const bHasNote = noteByQ.get(b.questionId)?.status === "ready" ? 0 : 1;
+    if (aHasNote !== bHasNote) return aHasNote - bHasNote;
+    return (SIGNAL_PRIORITY[a.signalNumber] ?? 99) - (SIGNAL_PRIORITY[b.signalNumber] ?? 99);
+  });
 
   return sorted.slice(0, Math.min(targetCount, sorted.length)).map((att) => {
     const entry = noteByQ.get(att.questionId);

@@ -74,36 +74,49 @@ export interface StorageDriver {
   removeItem?(key: string): void;
 }
 
-export const AUTH_SESSION_STORAGE_KEY = "admitiq_auth_session";
+export const AUTH_SESSION_STORAGE_KEY = "admitiq_tab_auth_session";
+export const LEGACY_PERSISTENT_SESSION_KEY = "admitiq_auth_session";
 export const EXAMS_STORAGE_KEY = "admitiq_exams";
 export const notesStorageKey = (examId: string) => `admitiq_notes_${examId}`;
 
-const browserStorageDriver: StorageDriver = {
-  getItem(key: string) {
-    if (typeof window === "undefined") return null;
-    try {
-      return window.localStorage.getItem(key);
-    } catch {
-      return null;
-    }
-  },
-  setItem(key: string, value: string) {
-    if (typeof window === "undefined") return;
-    try {
-      window.localStorage.setItem(key, value);
-    } catch {
-      // Ignore storage quota errors cleanly
-    }
-  },
-  removeItem(key: string) {
-    if (typeof window === "undefined") return;
-    try {
-      window.localStorage.removeItem(key);
-    } catch {
-      // Ignore storage errors cleanly
-    }
-  },
-};
+function createBrowserWebDriver(
+  pickStorage: () => Storage,
+  beforeGet?: () => void
+): StorageDriver {
+  return {
+    getItem(key: string) {
+      if (typeof window === "undefined") return null;
+      try {
+        beforeGet?.();
+        return pickStorage().getItem(key);
+      } catch {
+        return null;
+      }
+    },
+    setItem(key: string, value: string) {
+      if (typeof window === "undefined") return;
+      try {
+        pickStorage().setItem(key, value);
+      } catch {
+        // Ignore storage quota errors cleanly
+      }
+    },
+    removeItem(key: string) {
+      if (typeof window === "undefined") return;
+      try {
+        pickStorage().removeItem(key);
+      } catch {
+        // Ignore storage errors cleanly
+      }
+    },
+  };
+}
+
+const browserStorageDriver = createBrowserWebDriver(() => window.localStorage);
+const browserSessionDriver = createBrowserWebDriver(
+  () => window.sessionStorage,
+  () => window.localStorage.removeItem(LEGACY_PERSISTENT_SESSION_KEY)
+);
 
 export function createMemoryStorageDriver(): StorageDriver {
   const store = new Map<string, string>();
@@ -124,6 +137,10 @@ export function getStorageDriver(): StorageDriver {
   return activeDriver;
 }
 
+export function getSessionStorageDriver(): StorageDriver {
+  return activeDriver === browserStorageDriver ? browserSessionDriver : activeDriver;
+}
+
 export function setStorageDriver(driver: StorageDriver): void {
   activeDriver = driver;
 }
@@ -138,7 +155,7 @@ function encodeUserScope(email: string): string {
 }
 
 function resolveUserPrefix(): string | null {
-  const raw = activeDriver.getItem(AUTH_SESSION_STORAGE_KEY);
+  const raw = getSessionStorageDriver().getItem(AUTH_SESSION_STORAGE_KEY);
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as { email?: string; isDemo?: boolean };
@@ -176,7 +193,10 @@ function writeJson<T>(key: string, data: T): void {
 // ─── Exams Repository (never stores notes) ───
 
 export function getAllExams(): StoredExam[] {
-  return readJson<StoredExam[]>(resolveExamsKey(), []);
+  const raw = readJson<StoredExam[]>(resolveExamsKey(), []);
+  return Array.isArray(raw)
+    ? raw.filter((e) => e && typeof e.examId === "string" && Array.isArray(e.attempts))
+    : [];
 }
 
 export function getExamsByChapter(chapterId: number): StoredExam[] {

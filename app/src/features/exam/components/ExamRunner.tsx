@@ -87,11 +87,25 @@ export function ExamRunner({
 
   const navigateToIndex = (nextIdx: number) => {
     if (nextIdx === currentIndex) return;
+    const now = Date.now();
     const prevTelem = ensureTelemetry(currentIndex);
     flushCurrentVisitTime(currentIndex);
-    if (prevTelem.skipped) {
+
+    // Moving forward without choosing an answer records an implicit skip ("answer later")
+    if (prevTelem.finalChoice === null && nextIdx > currentIndex) {
+      if (!prevTelem.skipped) {
+        prevTelem.skipped = true;
+        prevTelem.skippedAtSec = Math.max(
+          0,
+          Math.round((now - examStartRef.current) / 1000)
+        );
+        postSkipAnsweredRef.current.set(currentIndex, new Set<number>());
+      }
+      leftAfterSkipRef.current.add(currentIndex);
+    } else if (prevTelem.skipped) {
       leftAfterSkipRef.current.add(currentIndex);
     }
+
     setCurrentIndex(nextIdx);
     setQuestionSecondsRemaining(36);
     visitStartRef.current = Date.now();
@@ -233,7 +247,6 @@ export function ExamRunner({
         currentIndex={currentIndex}
         totalCount={questions.length}
         remainingSeconds={remainingSeconds}
-        onSkip={handleSkip}
         isPressureMode={isPressureMode}
         onTogglePressureMode={() => setIsPressureMode((p) => !p)}
         questionSecondsRemaining={questionSecondsRemaining}

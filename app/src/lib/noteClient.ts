@@ -3,9 +3,22 @@ import {
   StoredExam,
   StoredExamNoteEntry,
   getExamNotes,
+  getExamsByChapter,
   getPreviousTopicAttempt,
   updateExamNoteEntry,
 } from "./examStore";
+
+export function selectVisibleNoteExams(chapterId: number): StoredExam[] {
+  const rawExams = getExamsByChapter(chapterId).filter(
+    (ex) => Array.isArray(ex.attempts) && ex.attempts.length > 0
+  );
+  const notedExams = rawExams.filter((ex) =>
+    getExamNotes(ex.examId).some(
+      (n) => (n.status === "ready" && n.note !== null) || n.status === "pending"
+    )
+  );
+  return notedExams.length > 0 ? notedExams : rawExams.slice(-1);
+}
 import { NotePromptInput } from "@/notes/systemPrompt";
 
 const inFlightExamJobs = new Map<string, Promise<void>>();
@@ -152,4 +165,24 @@ export async function retrySingleNote(
 
   const input = buildNotePromptInput(exam, exam.attempts[idx], idx + 1);
   await generateBatch(exam.examId, [input], onProgress);
+}
+
+export async function ensureNotesReadyForExam(
+  exam: StoredExam,
+  onProgress?: (entries: StoredExamNoteEntry[]) => void
+): Promise<StoredExamNoteEntry[]> {
+  let entries = getExamNotes(exam.examId);
+  for (const entry of entries) {
+    if (entry.status === "failed") {
+      entries = updateExamNoteEntry(exam.examId, entry.questionId, {
+        status: "pending",
+        note: null,
+        error: undefined,
+      });
+    }
+  }
+  if (entries.some((e) => e.status === "pending")) {
+    await generatePendingNotesForExam(exam, onProgress);
+  }
+  return getExamNotes(exam.examId);
 }

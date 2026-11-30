@@ -1,11 +1,10 @@
-import { Clock, SkipForward, Flame } from "lucide-react";
+import { Clock, Flame } from "lucide-react";
 import { toBanglaNumber } from "@/lib/utils";
 
 interface ExamHeaderProps {
   currentIndex: number;
   totalCount: number;
   remainingSeconds: number;
-  onSkip: () => void;
   isPressureMode?: boolean;
   onTogglePressureMode?: () => void;
   questionSecondsRemaining?: number;
@@ -15,7 +14,6 @@ export function ExamHeader({
   currentIndex,
   totalCount,
   remainingSeconds,
-  onSkip,
   isPressureMode = false,
   onTogglePressureMode,
   questionSecondsRemaining,
@@ -55,29 +53,15 @@ export function ExamHeader({
           )}
         </div>
 
-        <div className="flex items-center gap-2">
-          {/* Timer */}
-          <div
-            className={`flex items-center gap-1.5 font-mono text-sm font-semibold px-2.5 py-1 rounded-md transition-colors ${
-              isLowTime
-                ? "bg-red-50 text-red-600 border border-red-200 animate-pulse"
-                : "bg-ground text-ink/80 border border-surface-border"
-            }`}
-          >
-            <Clock className="w-4 h-4" />
-            <span>{timeFormatted}</span>
-          </div>
-
-          {/* Skip Button */}
-          <button
-            type="button"
-            onClick={onSkip}
-            className="flex items-center gap-1 text-xs font-medium text-ink/60 hover:text-ink hover:bg-surface-muted px-2.5 py-1 rounded-md transition-colors border border-transparent hover:border-surface-border"
-            title="পরে ফিরে আসার জন্য বাদ দাও"
-          >
-            <span>বাদ দাও</span>
-            <SkipForward className="w-3.5 h-3.5" />
-          </button>
+        <div
+          className={`flex items-center gap-1.5 font-mono text-sm font-semibold px-2.5 py-1 rounded-md transition-colors ${
+            isLowTime
+              ? "bg-red-50 text-red-600 border border-red-200 animate-pulse"
+              : "bg-ground text-ink/80 border border-surface-border"
+          }`}
+        >
+          <Clock className="w-4 h-4" />
+          <span>{timeFormatted}</span>
         </div>
       </div>
 
@@ -98,14 +82,14 @@ export function ExamHeader({
               বাকি: {toBanglaNumber(questionSecondsRemaining)} সে.
             </span>
           </div>
-          <div className="w-full bg-surface-muted h-1.5 rounded-full overflow-hidden">
+          <div className="h-1.5 w-full bg-ground rounded-full overflow-hidden border border-surface-border">
             <div
-              className={`h-full transition-all duration-300 rounded-full ${
+              className={`h-full transition-all duration-1000 linear rounded-full ${
                 questionSecondsRemaining <= 8
                   ? "bg-red-500"
                   : questionSecondsRemaining <= 16
                   ? "bg-amber-500"
-                  : "bg-emerald-500"
+                  : "bg-accent"
               }`}
               style={{ width: `${Math.min(100, (questionSecondsRemaining / 36) * 100)}%` }}
             />

@@ -27,7 +27,7 @@ export function ChapterHubSection({
   onOpenNotes,
   onStartRetake,
 }: ChapterHubSectionProps) {
-  const MIN_APPROVED = 3;
+  const MIN_APPROVED = 10;
   const [latestByChapter, setLatestByChapter] = useState<Record<number, StoredExam>>({});
 
   useEffect(() => {

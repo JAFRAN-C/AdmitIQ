@@ -5,8 +5,8 @@ import { NCTB_CHAPTERS } from "./nctbSyllabus";
 import { Question } from "./types";
 
 describe("Question Bank Validator", () => {
-  it("should validate all 88 questions across all 24 NCTB chapters without errors", () => {
-    expect(QUESTIONS_BANK.length).toBe(88);
+  it("should validate all 240 questions with exactly 10 pre-made MCQs per chapter", () => {
+    expect(QUESTIONS_BANK.length).toBe(240);
     const summary = validateQuestionBank(QUESTIONS_BANK);
 
     if (summary.hasErrors) {
@@ -14,11 +14,17 @@ describe("Question Bank Validator", () => {
     }
 
     expect(summary.hasErrors).toBe(false);
-    expect(summary.validQuestions).toBe(88);
+    expect(summary.validQuestions).toBe(240);
     expect(summary.issues).toHaveLength(0);
 
+    const uniqueIds = new Set(QUESTIONS_BANK.map((q) => q.id));
+    expect(uniqueIds.size).toBe(240);
+
+    const uniqueStems = new Set(QUESTIONS_BANK.map((q) => q.questionText.trim()));
+    expect(uniqueStems.size).toBe(240);
+
     for (const ch of NCTB_CHAPTERS) {
-      expect(getQuestionsByChapterId(ch.id).length).toBeGreaterThanOrEqual(3);
+      expect(getQuestionsByChapterId(ch.id)).toHaveLength(10);
     }
   });
 

@@ -7,7 +7,7 @@ import { StudentShell } from "@/components/StudentShell";
 import { ExamDateTracker } from "@/features/tracker/ExamDateTracker";
 
 export default function ChaptersPage() {
-  const MIN_APPROVED = 3;
+  const MIN_APPROVED = 10;
 
   // Real question count per chapter from verified questions bank
   const questionCounts: Record<number, number> = {};

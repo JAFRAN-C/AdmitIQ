@@ -19,6 +19,7 @@ import {
   signOutUser,
   signUpWithEmail,
 } from "./authStore";
+import { selectVisibleNoteExams } from "./noteClient";
 
 function makeSampleExam(examId: string, topic = "মাইটোকন্ড্রিয়া"): StoredExam {
   return {
@@ -130,5 +131,82 @@ describe("authStore + user-isolated examStore", () => {
     expect(signUpWithEmail("নাদিয়া", "nadia@mail.com", "123456").ok).toBe(true);
     expect(signUpWithEmail("নাদিয়া ২", "nadia@mail.com", "123456").ok).toBe(false);
     expect(signInWithEmail("nadia@mail.com", "wrong123").ok).toBe(false);
+  });
+
+  it("excludes note-less broken exams when valid noted exams exist and preserves retake numbering", () => {
+    const emptyExam1 = makeSampleExam("legacy_1");
+    const failedExam2 = makeSampleExam("legacy_2");
+    const validExam3 = makeSampleExam("valid_3");
+    const validRetake4 = { ...makeSampleExam("valid_4"), examType: "retake" as const };
+    const validRetake5 = { ...makeSampleExam("valid_5"), examType: "retake" as const };
+
+    saveExam(emptyExam1);
+    saveExam(failedExam2);
+    saveExamNotes("legacy_2", [
+      {
+        questionId: "q_001",
+        questionNumber: 1,
+        signalNumber: 9,
+        patternCode: "mastery_challenge",
+        status: "failed",
+        note: null,
+      },
+    ]);
+
+    saveExam(validExam3);
+    saveExamNotes("valid_3", [
+      {
+        questionId: "q_001",
+        questionNumber: 1,
+        signalNumber: 9,
+        patternCode: "mastery_challenge",
+        status: "ready",
+        note: {
+          signalNumber: 9,
+          patternCode: "mastery_challenge",
+          blocks: [
+            { type: "rule", label: "মূল কথা", text: "সঠিক" },
+            { type: "rule", label: "ব্যাখ্যা", text: "সঠিক তথ্য" },
+            { type: "rule", label: "চ্যালেঞ্জ", text: "মনে রাখো" },
+          ],
+        },
+      },
+    ]);
+
+    saveExam(validRetake4);
+    saveExamNotes("valid_4", [
+      {
+        questionId: "q_001",
+        questionNumber: 1,
+        signalNumber: 8,
+        patternCode: "confident_wrong",
+        status: "ready",
+        note: {
+          signalNumber: 8,
+          patternCode: "confident_wrong",
+          blocks: [
+            { type: "rule", label: "মূল কথা", text: "ভুল" },
+            { type: "rule", label: "সঠিক", text: "সঠিক উত্তর" },
+            { type: "rule", label: "সতর্কতা", text: "ফাঁদ এড়াও" },
+          ],
+        },
+      },
+    ]);
+
+    saveExam(validRetake5);
+    saveExamNotes("valid_5", [
+      {
+        questionId: "q_001",
+        questionNumber: 1,
+        signalNumber: 5,
+        patternCode: "exam_strategy",
+        status: "pending",
+        note: null,
+      },
+    ]);
+
+    const visible = selectVisibleNoteExams(1);
+    expect(visible.map((e) => e.examId)).toEqual(["valid_3", "valid_4", "valid_5"]);
+    expect(visible.map((e) => e.examType)).toEqual(["standard", "retake", "retake"]);
   });
 });

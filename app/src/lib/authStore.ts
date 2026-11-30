@@ -1,5 +1,6 @@
 import {
   AUTH_SESSION_STORAGE_KEY,
+  getSessionStorageDriver,
   getStorageDriver,
 } from "./examStore";
 
@@ -74,12 +75,12 @@ function writeUsers(users: AuthUserRecord[]): void {
 }
 
 function persistSession(session: AuthSession): void {
-  getStorageDriver().setItem(AUTH_SESSION_STORAGE_KEY, JSON.stringify(session));
+  getSessionStorageDriver().setItem(AUTH_SESSION_STORAGE_KEY, JSON.stringify(session));
   notifyAuthChange();
 }
 
 export function getAuthSession(): AuthSession | null {
-  const raw = getStorageDriver().getItem(AUTH_SESSION_STORAGE_KEY);
+  const raw = getSessionStorageDriver().getItem(AUTH_SESSION_STORAGE_KEY);
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as AuthSession;
@@ -196,7 +197,7 @@ export function signUpWithEmail(
 }
 
 export function signOutUser(): void {
-  const driver = getStorageDriver();
+  const driver = getSessionStorageDriver();
   if (driver.removeItem) {
     driver.removeItem(AUTH_SESSION_STORAGE_KEY);
   } else {

@@ -26,7 +26,7 @@ export function AboutOverviewSection({
     countsByChapter[q.chapterId] = (countsByChapter[q.chapterId] || 0) + 1;
   }
   const readyChapters = NCTB_CHAPTERS.filter(
-    (ch) => (countsByChapter[ch.id] || 0) >= 3
+    (ch) => (countsByChapter[ch.id] || 0) >= 10
   ).length;
 
   return (

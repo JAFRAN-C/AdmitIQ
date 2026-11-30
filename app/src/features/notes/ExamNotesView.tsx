@@ -9,11 +9,11 @@ import {
   StoredExamNoteEntry,
   getExamById,
   getExamNotes,
-  getExamsByChapter,
 } from "@/lib/examStore";
 import {
   generatePendingNotesForExam,
   retrySingleNote,
+  selectVisibleNoteExams,
 } from "@/lib/noteClient";
 import { toBanglaNumber } from "@/lib/utils";
 import { QuestionNoteCard } from "./QuestionNoteCard";
@@ -42,9 +42,13 @@ export function ExamNotesView({
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
-    const exams = getExamsByChapter(chapterId);
+    const exams = selectVisibleNoteExams(chapterId);
+
     setChapterExams(exams);
-    const requested = initialExamId ? getExamById(initialExamId) : null;
+    const requested =
+      initialExamId && exams.some((ex) => ex.examId === initialExamId)
+        ? getExamById(initialExamId)
+        : null;
     const chosen = requested || (exams.length > 0 ? exams[exams.length - 1] : null);
     setActiveExam(chosen);
     setNoteEntries(chosen ? getExamNotes(chosen.examId) : []);
@@ -130,7 +134,7 @@ export function ExamNotesView({
         </p>
       </div>
 
-      {chapterExams.length > 1 && (
+      {chapterExams.length >= 1 && (
         <div className="flex flex-wrap gap-2">
           {chapterExams.map((ex, i) => {
             const isSelected = ex.examId === activeExam.examId;

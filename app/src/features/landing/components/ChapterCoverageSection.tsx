@@ -7,7 +7,7 @@ interface ChapterCoverageSectionProps {
 }
 
 export function ChapterCoverageSection({ onSelectChapter }: ChapterCoverageSectionProps) {
-  const MIN_APPROVED = 3;
+  const MIN_APPROVED = 10;
 
   const counts: Record<number, number> = {};
   QUESTIONS_BANK.forEach((q) => {
