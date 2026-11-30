@@ -3,7 +3,7 @@ import { Question } from "./types";
 export const BOTANY_QUESTIONS_P2: Question[] = [
   {
     "id": "q_017",
-    "chapterId": 5,
+    "chapterId": 7,
     "topic": "সাইকাসের বৈশিষ্ট্য",
     "questionText": "জীবন্ত জীবাশ্ম সাইকাস (Cycas)-এর পাতা কোন ধরনের কুন্ডলিত বিন্যাস দেখায়?",
     "options": [
@@ -18,7 +18,7 @@ export const BOTANY_QUESTIONS_P2: Question[] = [
   },
   {
     "id": "q_018",
-    "chapterId": 5,
+    "chapterId": 7,
     "topic": "মালভেসি গোত্রের অমরাবিন্যাস",
     "questionText": "জবা ফুলের (Malvaceae গোত্র) অমরাবিন্যাস (Placentation) কোন প্রকৃতির?",
     "options": [
@@ -33,7 +33,7 @@ export const BOTANY_QUESTIONS_P2: Question[] = [
   },
   {
     "id": "q_019",
-    "chapterId": 5,
+    "chapterId": 7,
     "topic": "পোয়েসি গোত্রের পরাগধানী",
     "questionText": "ধান ও গম গাছের (Poaceae গোত্র) পরাগধানী কোন প্রকৃতির?",
     "options": [
@@ -48,7 +48,7 @@ export const BOTANY_QUESTIONS_P2: Question[] = [
   },
   {
     "id": "q_020",
-    "chapterId": 6,
+    "chapterId": 8,
     "topic": "ভাজক টিস্যু ও অবস্থান",
     "questionText": "ঘাস জাতীয় উদ্ভিদের পর্বমধ্যের (Internode) গোড়ায় কোন ধরণের ভাজক টিস্যু পাওয়া যায়?",
     "options": [
@@ -63,7 +63,7 @@ export const BOTANY_QUESTIONS_P2: Question[] = [
   },
   {
     "id": "q_021",
-    "chapterId": 6,
+    "chapterId": 8,
     "topic": "ভাস্কুলার বান্ডল এর প্রকারভেদ",
     "questionText": "একবীজপত্রী উদ্ভিদের কান্ডের ভাস্কুলার বান্ডল কোন ধরণের?",
     "options": [
@@ -78,7 +78,7 @@ export const BOTANY_QUESTIONS_P2: Question[] = [
   },
   {
     "id": "q_022",
-    "chapterId": 6,
+    "chapterId": 8,
     "topic": "ক্যাসপেরিয়ান স্ট্রিপ",
     "questionText": "উদ্ভিদের মূলে অন্তস্ত্বকের (Endodermis) কোষগুলোতে সুবেরিন ও লিগনিনযুক্ত ফিতাকে কী বলা হয়?",
     "options": [
@@ -93,7 +93,7 @@ export const BOTANY_QUESTIONS_P2: Question[] = [
   },
   {
     "id": "q_023",
-    "chapterId": 7,
+    "chapterId": 9,
     "topic": "কেলভিন চক্র (C3)",
     "questionText": "C₃ চক্রে কার্বন ডাই অক্সাইডের (CO₂) প্রথম গ্রাহক কে?",
     "options": [
@@ -108,7 +108,7 @@ export const BOTANY_QUESTIONS_P2: Question[] = [
   },
   {
     "id": "q_024",
-    "chapterId": 7,
+    "chapterId": 9,
     "topic": "প্রস্বেদনের হার ও প্রভাবক",
     "questionText": "উদ্ভিদের পত্ররন্ধ্র খোলার জন্য কোন আয়নের প্রবেশ আবশ্যক?",
     "options": [
@@ -123,7 +123,7 @@ export const BOTANY_QUESTIONS_P2: Question[] = [
   },
   {
     "id": "q_025",
-    "chapterId": 7,
+    "chapterId": 9,
     "topic": "গ্লাইকোলাইসিস প্রক্রিয়া",
     "questionText": "গ্লাইকোলাইসিস প্রক্রিয়ায় এক অণু গ্লুকোজ ভেঙে কয় অণু পাইরুভিক অ্যাসিড উৎপন্ন হয়?",
     "options": [
@@ -138,7 +138,7 @@ export const BOTANY_QUESTIONS_P2: Question[] = [
   },
   {
     "id": "q_026",
-    "chapterId": 8,
+    "chapterId": 10,
     "topic": "ভ্রূণথলির নিউক্লিয়াস",
     "questionText": "একটি স্বাভাবিক পরিপক্ক পরাগ রেণু বা ভ্রূণথলিতে (Embryo sac) কয়টি নিউক্লিয়াস থাকে?",
     "options": [
@@ -153,7 +153,7 @@ export const BOTANY_QUESTIONS_P2: Question[] = [
   },
   {
     "id": "q_027",
-    "chapterId": 8,
+    "chapterId": 10,
     "topic": "দ্বিনিষেক ও ট্রিপ্লয়েড শস্য",
     "questionText": "আবৃতবীজী উদ্ভিদে দ্বিনিষেকের পর শস্য (Endosperm)-এর ক্রোমোজোম সংখ্যা কত?",
     "options": [
@@ -168,7 +168,7 @@ export const BOTANY_QUESTIONS_P2: Question[] = [
   },
   {
     "id": "q_028",
-    "chapterId": 8,
+    "chapterId": 10,
     "topic": "পার্থেনোজেনেসিস",
     "questionText": "নিষেক ছাড়াই ডিম্বাণু সরাসরি ভ্রূণে পরিণত হওয়ার প্রক্রিয়াকে কী বলে?",
     "options": [
@@ -183,7 +183,7 @@ export const BOTANY_QUESTIONS_P2: Question[] = [
   },
   {
     "id": "q_029",
-    "chapterId": 9,
+    "chapterId": 11,
     "topic": "রেস্ট্রিকশন এনজাইম",
     "questionText": "রিকম্বিনেন্ট ডিএনএ প্রযুক্তিতে নির্দিষ্ট স্থানে ডিএনএ কাটতে কোন এনজাইম ব্যবহার করা হয়?",
     "options": [
@@ -198,7 +198,7 @@ export const BOTANY_QUESTIONS_P2: Question[] = [
   },
   {
     "id": "q_030",
-    "chapterId": 9,
+    "chapterId": 11,
     "topic": "টটিপোটেন্সি ও টিস্যু কালচার",
     "questionText": "উদ্ভিদের প্রতিটি জীবন্ত কোষের একটি পূর্ণাঙ্গ উদ্ভিদে পরিণত হওয়ার অন্তর্নিহিত ক্ষমতাকে কী বলে?",
     "options": [
@@ -213,7 +213,7 @@ export const BOTANY_QUESTIONS_P2: Question[] = [
   },
   {
     "id": "q_031",
-    "chapterId": 9,
+    "chapterId": 11,
     "topic": "প্লাজমিড ভেক্টর",
     "questionText": "ব্যাকটেরিয়ার প্রধান ক্রোমোজোম অতিরিক্ত স্বপ্রজননশীল বৃত্তাকার দ্বিসূত্রক ডিএনএকে কী বলে?",
     "options": [

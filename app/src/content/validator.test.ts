@@ -1,11 +1,12 @@
 import { describe, it, expect } from "vitest";
 import { validateQuestion, validateQuestionBank } from "./validator";
-import { QUESTIONS_BANK } from "./questionsBank";
+import { QUESTIONS_BANK, getQuestionsByChapterId } from "./questionsBank";
+import { NCTB_CHAPTERS } from "./nctbSyllabus";
 import { Question } from "./types";
 
 describe("Question Bank Validator", () => {
-  it("should validate all 58 ported questions without errors", () => {
-    expect(QUESTIONS_BANK.length).toBe(58);
+  it("should validate all 88 questions across all 24 NCTB chapters without errors", () => {
+    expect(QUESTIONS_BANK.length).toBe(88);
     const summary = validateQuestionBank(QUESTIONS_BANK);
 
     if (summary.hasErrors) {
@@ -13,8 +14,12 @@ describe("Question Bank Validator", () => {
     }
 
     expect(summary.hasErrors).toBe(false);
-    expect(summary.validQuestions).toBe(58);
+    expect(summary.validQuestions).toBe(88);
     expect(summary.issues).toHaveLength(0);
+
+    for (const ch of NCTB_CHAPTERS) {
+      expect(getQuestionsByChapterId(ch.id).length).toBeGreaterThanOrEqual(3);
+    }
   });
 
   it("should detect duplicate options", () => {

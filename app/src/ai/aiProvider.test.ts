@@ -31,4 +31,11 @@ describe("AiProvider & FallbackAdapter", () => {
       process.env.GROQ_API_KEY = originalKey;
     }
   });
+
+  it("throws AI_KEY_MISSING in generateStructuredJson when no AI key is present", async () => {
+    const fallback = new FallbackAdapter();
+    await expect(
+      fallback.generateStructuredJson("system", "prompt")
+    ).rejects.toThrow("AI_KEY_MISSING");
+  });
 });

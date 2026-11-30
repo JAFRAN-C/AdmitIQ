@@ -1,14 +1,28 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { MEDICAL_COLLEGES } from "@/lib/constants";
-import { Globe, User, LogOut, Check } from "lucide-react";
+import { AuthSession, getAuthSession, signOutUser } from "@/lib/authStore";
+import { Globe, User, LogOut, LogIn, Check } from "lucide-react";
 import { StudentShell } from "@/components/StudentShell";
 
 export default function SettingsPage() {
+  const router = useRouter();
   const [lang, setLang] = useState<"bn" | "en">("bn");
   const [college, setCollege] = useState<string>(MEDICAL_COLLEGES[0]);
+  const [session, setSession] = useState<AuthSession | null>(null);
+
+  useEffect(() => {
+    setSession(getAuthSession());
+  }, []);
+
+  const handleLogout = () => {
+    signOutUser();
+    setSession(null);
+    router.push("/login");
+  };
 
   return (
     <StudentShell>
@@ -77,18 +91,38 @@ export default function SettingsPage() {
           </div>
 
           {/* Account Info & Logout */}
-          <div className="border-t border-surface-border/60 pt-4 flex items-center justify-between">
+          <div className="border-t border-surface-border/60 pt-4 flex items-center justify-between gap-3">
             <div>
-              <span className="text-xs text-ink/60 block font-mono">লগইনকৃত শিক্ষার্থী</span>
-              <span className="text-sm font-semibold text-ink">sreya@admitiq.app</span>
+              <span className="text-xs text-ink/60 block font-mono">
+                {session
+                  ? session.isDemo
+                    ? "সক্রিয় ডেমো অ্যাকাউন্ট"
+                    : `লগইনকৃত শিক্ষার্থী (${session.name})`
+                  : "কোনো অ্যাকাউন্ট লগইন করা নেই"}
+              </span>
+              <span className="text-sm font-semibold text-ink">
+                {session ? session.email : "অতিথি মোড"}
+              </span>
             </div>
-            <Link
-              href="/login"
-              className="px-3 py-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 text-xs font-semibold flex items-center gap-1.5 transition-colors"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>লগআউট</span>
-            </Link>
+
+            {session ? (
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="px-3 py-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 text-xs font-semibold flex items-center gap-1.5 transition-colors"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>লগআউট</span>
+              </button>
+            ) : (
+              <Link
+                href="/login"
+                className="px-3 py-1.5 rounded-lg bg-accent text-white hover:bg-accent-hover text-xs font-semibold flex items-center gap-1.5 transition-colors"
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                <span>লগইন করো</span>
+              </Link>
+            )}
           </div>
         </div>
       </div>

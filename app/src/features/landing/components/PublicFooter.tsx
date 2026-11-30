@@ -2,8 +2,8 @@ import Link from "next/link";
 
 export function PublicFooter() {
   return (
-    <footer className="border-t border-surface-border bg-ground/80 py-12 text-ink/70 text-xs">
-      <div className="max-w-6xl mx-auto px-4 grid grid-cols-2 md:grid-cols-4 gap-8">
+    <footer className="w-full border-t border-surface-border bg-ground/80 py-12 text-ink/70 text-xs">
+      <div className="w-full px-4 sm:px-8 lg:px-14 grid grid-cols-2 md:grid-cols-4 gap-8">
         <div className="space-y-3 col-span-2 md:col-span-1">
           <Link href="/" className="font-heading font-bold text-lg text-ink">
             Admit<span className="text-accent">IQ</span>

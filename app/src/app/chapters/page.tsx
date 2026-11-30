@@ -7,7 +7,7 @@ import { StudentShell } from "@/components/StudentShell";
 import { ExamDateTracker } from "@/features/tracker/ExamDateTracker";
 
 export default function ChaptersPage() {
-  const MIN_APPROVED = 30;
+  const MIN_APPROVED = 3;
 
   // Real question count per chapter from verified questions bank
   const questionCounts: Record<number, number> = {};
@@ -26,7 +26,7 @@ export default function ChaptersPage() {
           সিলেবাস ও অধ্যায় তালিকা
         </h1>
         <p className="text-sm text-ink/70 bn-text">
-          অফিসিয়াল NCTB এইচএসসি জীববিজ্ঞান ১ম ও ২য় পত্রের ২৪টি অধ্যায়। প্রতিটি অধ্যায়ে ন্যূনতম ৩০টি প্রশ্ন যুক্ত হলে শিক্ষার্থীরা পরীক্ষা দিতে পারে।
+          অফিসিয়াল NCTB এইচএসসি জীববিজ্ঞান ১ম ও ২য় পত্রের ২৪টি অধ্যায়। প্রস্তুত অধ্যায়ে ক্লিক করেই অনুশীলন পরীক্ষা শুরু করো।
         </p>
       </div>
 
@@ -52,7 +52,7 @@ export default function ChaptersPage() {
             return isUnlocked ? (
               <Link
                 key={ch.id}
-                href={`/exam/start?chapterId=${ch.id}`}
+                href={`/exam/ch_${ch.id}_${Date.now()}?chapterId=${ch.id}`}
                 className="bg-surface-card border border-surface-border hover:border-accent/50 rounded-xl p-3.5 flex items-center justify-between transition-all group shadow-xs"
               >
                 <div className="flex items-center gap-3">
@@ -124,7 +124,7 @@ export default function ChaptersPage() {
             return isUnlocked ? (
               <Link
                 key={ch.id}
-                href={`/exam/start?chapterId=${ch.id}`}
+                href={`/exam/ch_${ch.id}_${Date.now()}?chapterId=${ch.id}`}
                 className="bg-surface-card border border-surface-border hover:border-emerald-500/50 rounded-xl p-3.5 flex items-center justify-between transition-all group shadow-xs"
               >
                 <div className="flex items-center gap-3">

@@ -17,4 +17,5 @@ export interface AiTutorResponse {
 export interface AiProvider {
   name: string;
   generateTutorExplanation(req: AiTutorRequest): Promise<AiTutorResponse>;
+  generateStructuredJson(systemPrompt: string, userPrompt: string): Promise<string>;
 }

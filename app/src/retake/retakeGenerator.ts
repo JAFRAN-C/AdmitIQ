@@ -1,5 +1,5 @@
 import { Question } from "@/content/types";
-import { ChapterLivingNoteDocument } from "@/notes/types";
+import { StoredExam } from "@/lib/examStore";
 
 export interface RetakeTargetPlan {
   chapterId: number;
@@ -8,18 +8,26 @@ export interface RetakeTargetPlan {
   totalQuestions: number;
 }
 
+const PRIORITY_SIGNALS = new Set<number>([8, 10, 4, 2, 6, 7, 3, 1, 5]);
+
+/**
+ * Selects retake questions by prioritizing topics where the student showed
+ * weak or risky patterns in their previous exam for the chapter.
+ */
 export function generateSmartRetakeExam(
   chapterId: number,
   availablePool: Question[],
-  currentNote: ChapterLivingNoteDocument | null,
+  previousExam: StoredExam | null,
   targetCount: number = 5
 ): RetakeTargetPlan {
   const focusTopics = new Set<string>();
 
-  if (currentNote) {
-    currentNote.trapBox.forEach((t) => focusTopics.add(t.topic));
-    currentNote.comparisonBox.forEach((c) => focusTopics.add(c.topic));
-    currentNote.conceptBox.forEach((c) => focusTopics.add(c.topic));
+  if (previousExam) {
+    for (const att of previousExam.attempts) {
+      if (PRIORITY_SIGNALS.has(att.signalNumber) || att.finalChoice !== att.correctIndex) {
+        focusTopics.add(att.topic);
+      }
+    }
   }
 
   const prioritized: Question[] = [];
@@ -33,7 +41,6 @@ export function generateSmartRetakeExam(
     }
   }
 
-  // Combine prioritized problem-area questions first, then secondary
   const selected = [...prioritized, ...secondary].slice(0, targetCount);
 
   return {

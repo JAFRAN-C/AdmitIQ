@@ -3,7 +3,7 @@ import { Question } from "./types";
 export const ZOOLOGY_QUESTIONS_P1: Question[] = [
   {
     "id": "q_032",
-    "chapterId": 10,
+    "chapterId": 13,
     "topic": "সিলোমের প্রকারভেদ",
     "questionText": "নিচের কোন পর্বের প্রাণীদের অপ্রকৃত বা ছদ্ম-সিলোম (Pseudocoelom) থাকে?",
     "options": [
@@ -18,7 +18,7 @@ export const ZOOLOGY_QUESTIONS_P1: Question[] = [
   },
   {
     "id": "q_033",
-    "chapterId": 10,
+    "chapterId": 13,
     "topic": "প্রাণিজগতের প্রতিসাম্যতা",
     "questionText": "Hydra-তে কোন ধরনের প্রতিসাম্যতা (Symmetry) দেখা যায়?",
     "options": [
@@ -33,7 +33,7 @@ export const ZOOLOGY_QUESTIONS_P1: Question[] = [
   },
   {
     "id": "q_034",
-    "chapterId": 10,
+    "chapterId": 13,
     "topic": "নন-কর্ডাটা পর্বের বৈশিষ্ট্য",
     "questionText": "কোন পর্বের প্রাণীদের রেচন অঙ্গ হিসেবে মালপিজিয়ান নালিকা (Malpighian tubules) থাকে?",
     "options": [
@@ -48,7 +48,7 @@ export const ZOOLOGY_QUESTIONS_P1: Question[] = [
   },
   {
     "id": "q_035",
-    "chapterId": 11,
+    "chapterId": 14,
     "topic": "হাইড্রার বিষাক্ত তরল",
     "questionText": "হাইড্রার স্টিনোটিল (পেনিট্র্যান্ট) নেমাটোসিস্টে থাকা বিষাক্ত তরলটির রাসায়নিক গঠন কী?",
     "options": [
@@ -63,7 +63,7 @@ export const ZOOLOGY_QUESTIONS_P1: Question[] = [
   },
   {
     "id": "q_036",
-    "chapterId": 11,
+    "chapterId": 14,
     "topic": "রুই মাছের রক্ত সংবহনতন্ত্র",
     "questionText": "রুই মাছের রক্ত সংবহনতন্ত্র কোন প্রকৃতির?",
     "options": [
@@ -78,7 +78,7 @@ export const ZOOLOGY_QUESTIONS_P1: Question[] = [
   },
   {
     "id": "q_037",
-    "chapterId": 11,
+    "chapterId": 14,
     "topic": "ঘাসফড়িংয়ের ওমাটিডিয়াম",
     "questionText": "উজ্জ্বল আলোতে ঘাসফড়িংয়ের পুঞ্জাক্ষিতে কোন ধরণের প্রতিবিম্ব গঠিত হয়?",
     "options": [
@@ -93,7 +93,7 @@ export const ZOOLOGY_QUESTIONS_P1: Question[] = [
   },
   {
     "id": "q_038",
-    "chapterId": 12,
+    "chapterId": 15,
     "topic": "পাকস্থলী ও এনজাইম",
     "questionText": "পাকস্থলীর প্যারাইটাল (অক্সিন্টিক) কোষ থেকে কী ক্ষরিত হয় যা অম্লীয় পরিবেশ তৈরি করে?",
     "options": [
@@ -108,7 +108,7 @@ export const ZOOLOGY_QUESTIONS_P1: Question[] = [
   },
   {
     "id": "q_039",
-    "chapterId": 12,
+    "chapterId": 15,
     "topic": "যকৃৎ ও পিত্তরস",
     "questionText": "পিত্তরস (Bile) সম্পর্কে কোন তথ্যটি সঠিক?",
     "options": [
@@ -123,7 +123,7 @@ export const ZOOLOGY_QUESTIONS_P1: Question[] = [
   },
   {
     "id": "q_040",
-    "chapterId": 12,
+    "chapterId": 15,
     "topic": "অগ্ন্যাশয় ও আইলেটস অব ল্যাঙ্গারহ্যান্স",
     "questionText": "আইলেটস অব ল্যাঙ্গারহ্যান্সের বিটা (β) কোষ থেকে কোন হরমোন নিঃসৃত হয় যা রক্তের গ্লুকোজ কমায়?",
     "options": [
@@ -138,7 +138,7 @@ export const ZOOLOGY_QUESTIONS_P1: Question[] = [
   },
   {
     "id": "q_041",
-    "chapterId": 13,
+    "chapterId": 16,
     "topic": "হৃদপিণ্ডের কপাটিকা (Valves)",
     "questionText": "মানব হৃদপিণ্ডের ডান অলিন্দ এবং ডান নিলয়ের সংযোগস্থলে কোন কপাটিকা অবস্থান করে?",
     "options": [
@@ -153,7 +153,7 @@ export const ZOOLOGY_QUESTIONS_P1: Question[] = [
   },
   {
     "id": "q_042",
-    "chapterId": 13,
+    "chapterId": 16,
     "topic": "কার্ডিয়াক সাইকেল ও পেসমেকার",
     "questionText": "হৃদস্পন্দনের প্রাকৃতিক পেসমেকার (Natural Pacemaker) কোনটি যা অ্যাকশন পটেনশিয়াল তৈরি করে?",
     "options": [
@@ -168,7 +168,7 @@ export const ZOOLOGY_QUESTIONS_P1: Question[] = [
   },
   {
     "id": "q_043",
-    "chapterId": 13,
+    "chapterId": 16,
     "topic": "রক্তের গ্রুপ ও অ্যান্টিজেন",
     "questionText": "কোন রক্তের গ্রুপের লোহিত রক্তকণিকায় কোনো অ্যান্টিজেন (A বা B) থাকে না?",
     "options": [
@@ -183,7 +183,7 @@ export const ZOOLOGY_QUESTIONS_P1: Question[] = [
   },
   {
     "id": "q_044",
-    "chapterId": 14,
+    "chapterId": 17,
     "topic": "অ্যালভিওলাসের সারফ্যাকট্যান্ট",
     "questionText": "ফুসফুসের অ্যালভিওলাসের প্রাচীরের কোন কোষ থেকে সারফ্যাকট্যান্ট ক্ষরিত হয় যা ফুসফুসকে চুপসে যাওয়া থেকে রক্ষা করে?",
     "options": [
@@ -198,7 +198,7 @@ export const ZOOLOGY_QUESTIONS_P1: Question[] = [
   },
   {
     "id": "q_045",
-    "chapterId": 14,
+    "chapterId": 17,
     "topic": "রক্তে অক্সিজেন ও কার্বন ডাই অক্সাইড পরিবহন",
     "questionText": "মানবদেহে কার্বন ডাই অক্সাইডের সিংহভাগ (প্রায় ৭০-৮০%) রক্তরসে কী হিসেবে পরিবাহিত হয়?",
     "options": [

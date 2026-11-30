@@ -1,36 +1,29 @@
 export interface NoteJobPayload {
-  userId: string;
-  chapterId: number;
   examId: string;
-  attemptSignals: Array<{
-    questionId: string;
-    signalNumber: number;
-    isCorrect: boolean;
-  }>;
+  questionId: string;
+  signalNumber: number;
 }
 
 export interface NoteJobRecord {
   id: string;
-  userId: string;
-  chapterId: number;
   examId: string;
+  questionId: string;
+  signalNumber: number;
   status: "pending" | "processing" | "completed" | "failed";
-  payload: NoteJobPayload;
+  error?: string;
   createdAt: string;
   completedAt?: string;
 }
 
-// In-memory job queue worker for sub-second background processing
 const memoryJobQueue: NoteJobRecord[] = [];
 
 export function enqueueNoteJob(payload: NoteJobPayload): NoteJobRecord {
   const job: NoteJobRecord = {
     id: `job_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-    userId: payload.userId,
-    chapterId: payload.chapterId,
     examId: payload.examId,
+    questionId: payload.questionId,
+    signalNumber: payload.signalNumber,
     status: "pending",
-    payload,
     createdAt: new Date().toISOString(),
   };
 
@@ -38,14 +31,45 @@ export function enqueueNoteJob(payload: NoteJobPayload): NoteJobRecord {
   return job;
 }
 
-export function getPendingNoteJobs(): NoteJobRecord[] {
-  return memoryJobQueue.filter((j) => j.status === "pending");
-}
-
-export function markNoteJobCompleted(jobId: string): void {
+export function updateNoteJobStatus(
+  jobId: string,
+  status: "processing" | "completed" | "failed",
+  error?: string
+): void {
   const job = memoryJobQueue.find((j) => j.id === jobId);
   if (job) {
-    job.status = "completed";
-    job.completedAt = new Date().toISOString();
+    job.status = status;
+    if (error) job.error = error;
+    if (status === "completed" || status === "failed") {
+      job.completedAt = new Date().toISOString();
+    }
   }
+}
+
+export function getJobsForExam(examId: string): NoteJobRecord[] {
+  return memoryJobQueue.filter((j) => j.examId === examId);
+}
+
+/**
+ * Executes an async worker across items with a bounded concurrency limit.
+ */
+export async function runWithConcurrency<T, R>(
+  items: T[],
+  limit: number,
+  worker: (item: T, index: number) => Promise<R>
+): Promise<R[]> {
+  if (items.length === 0) return [];
+  const safeLimit = Math.max(1, Math.min(limit, items.length));
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+
+  async function runWorker() {
+    while (nextIndex < items.length) {
+      const current = nextIndex++;
+      results[current] = await worker(items[current], current);
+    }
+  }
+
+  await Promise.all(Array.from({ length: safeLimit }, () => runWorker()));
+  return results;
 }

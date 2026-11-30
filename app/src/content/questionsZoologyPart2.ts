@@ -3,7 +3,7 @@ import { Question } from "./types";
 export const ZOOLOGY_QUESTIONS_P2: Question[] = [
   {
     "id": "q_046",
-    "chapterId": 14,
+    "chapterId": 17,
     "topic": "শ্বসন কেন্দ্র ও নিয়ন্ত্রণ",
     "questionText": "মস্তিষ্কের কোন অংশে প্রধান প্রশ্বাস ও নিঃশ্বাস নিয়ন্ত্রক কেন্দ্র অবস্থিত?",
     "options": [
@@ -18,7 +18,7 @@ export const ZOOLOGY_QUESTIONS_P2: Question[] = [
   },
   {
     "id": "q_047",
-    "chapterId": 15,
+    "chapterId": 18,
     "topic": "নেফ্রনের গঠন ও পোডোসাইট",
     "questionText": "বোম্যান্স ক্যাপসুলের ভিসেরাল স্তরে আঙুলের মতো প্রবর্ধনযুক্ত বিশেষায়িত কোষের নাম কী?",
     "options": [
@@ -33,7 +33,7 @@ export const ZOOLOGY_QUESTIONS_P2: Question[] = [
   },
   {
     "id": "q_048",
-    "chapterId": 15,
+    "chapterId": 18,
     "topic": "ইউরিয়া চক্র (অরনিথিন সাইকেল)",
     "questionText": "মানবদেহে অ্যামোনিয়া থেকে অত্যন্ত বিষাক্ততা কমিয়ে ইউরিয়া তৈরির প্রধান কারখানা কোনটি?",
     "options": [
@@ -48,7 +48,7 @@ export const ZOOLOGY_QUESTIONS_P2: Question[] = [
   },
   {
     "id": "q_049",
-    "chapterId": 15,
+    "chapterId": 18,
     "topic": "ADH হরমোন ও অস্মোরেগুলেশন",
     "questionText": "রক্তের পানি স্বল্পতা দেখা দিলে পিটুইটারি গ্রন্থি থেকে কোন হরমোন ক্ষরিত হয়ে বৃক্কে পানি পুনঃশোষণ বাড়ায়?",
     "options": [
@@ -63,7 +63,7 @@ export const ZOOLOGY_QUESTIONS_P2: Question[] = [
   },
   {
     "id": "q_050",
-    "chapterId": 16,
+    "chapterId": 19,
     "topic": "অস্থি ও হেভারসিয়ান তন্ত্র",
     "questionText": "নিচের কোনটি নিরেট বা স্তরীভূত অস্থির (Compact bone) আণুবীক্ষণিক মৌলিক কার্যকরী একক?",
     "options": [
@@ -78,7 +78,7 @@ export const ZOOLOGY_QUESTIONS_P2: Question[] = [
   },
   {
     "id": "q_051",
-    "chapterId": 16,
+    "chapterId": 19,
     "topic": "মানব কঙ্কাল ও করোটিকা",
     "questionText": "মানব করোটিকার (Cranium) ৮টি অস্থির মধ্যে একমাত্র জোড় (Pared) অস্থি কোনগুলো?",
     "options": [
@@ -93,7 +93,7 @@ export const ZOOLOGY_QUESTIONS_P2: Question[] = [
   },
   {
     "id": "q_052",
-    "chapterId": 16,
+    "chapterId": 19,
     "topic": "পেশি সংকোচন ও অ্যাকটিন-মায়োসিন",
     "questionText": "পেশি সংকোচনের জন্য সারকোপ্লাজমিক রেটিকুলাম থেকে কোন আয়নের নিঃসরণ আবশ্যক?",
     "options": [
@@ -108,7 +108,7 @@ export const ZOOLOGY_QUESTIONS_P2: Question[] = [
   },
   {
     "id": "q_053",
-    "chapterId": 17,
+    "chapterId": 20,
     "topic": "মস্তিষ্কের অংশ ও কাজ",
     "questionText": "মানবদেহের তাপমাত্রা, ক্ষুধা, তৃষ্ণা এবং আবেগ নিয়ন্ত্রণের মূল কেন্দ্র কোনটি?",
     "options": [
@@ -123,7 +123,7 @@ export const ZOOLOGY_QUESTIONS_P2: Question[] = [
   },
   {
     "id": "q_054",
-    "chapterId": 17,
+    "chapterId": 20,
     "topic": "করোটিক স্নায়ু (Cranial Nerves)",
     "questionText": "১০ম করোটিক স্নায়ু ভেগাস (Vagus) কোন প্রকৃতির মিশ্র স্নায়ু যা হৃদপিণ্ড ও ফুসফুসে বিস্তৃত?",
     "options": [
@@ -138,7 +138,7 @@ export const ZOOLOGY_QUESTIONS_P2: Question[] = [
   },
   {
     "id": "q_055",
-    "chapterId": 17,
+    "chapterId": 20,
     "topic": "চোখের রেটিনা ও দৃষ্টিশক্তি",
     "questionText": "চোখের রেটিনার কোন অংশে সর্বাধিক আলোক সংবেদী কোণ কোষ থাকায় সবচেয়ে স্পষ্ট প্রতিবিম্ব গঠিত হয়?",
     "options": [
@@ -153,7 +153,7 @@ export const ZOOLOGY_QUESTIONS_P2: Question[] = [
   },
   {
     "id": "q_056",
-    "chapterId": 18,
+    "chapterId": 23,
     "topic": "মেন্ডেলের ১ম সূত্রের ব্যতিক্রম",
     "questionText": "সমপ্রকটতার (Codominance) ক্ষেত্রে F₂ জনুর ফিনোটাইপিক অনুপাত কোনটি?",
     "options": [
@@ -168,7 +168,7 @@ export const ZOOLOGY_QUESTIONS_P2: Question[] = [
   },
   {
     "id": "q_057",
-    "chapterId": 18,
+    "chapterId": 23,
     "topic": "সেক্স-লিংকড ডিসঅর্ডার",
     "questionText": "নিচের কোনটি এক্স-ক্রোমোজোম বাহিত প্রচ্ছন্ন সেক্স-লিংকড বংশগত রোগ?",
     "options": [
@@ -183,7 +183,7 @@ export const ZOOLOGY_QUESTIONS_P2: Question[] = [
   },
   {
     "id": "q_058",
-    "chapterId": 18,
+    "chapterId": 23,
     "topic": "দ্বিসংকর ক্রসের ডুপ্লিকেট রিসেসিভ এপিস্ট্যাসিস",
     "questionText": "দ্বৈত প্রচ্ছন্ন এপিস্ট্যাসিসের ক্ষেত্রে মেন্ডেলের দ্বিতীয় সূত্রের ফিনোটাইপিক অনুপাত পরিবর্তিত হয়ে কত হয়?",
     "options": [

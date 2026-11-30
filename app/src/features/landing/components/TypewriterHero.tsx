@@ -6,7 +6,11 @@ import { ArrowRight, BookOpen, Sparkles } from "lucide-react";
 
 const HEADING_TEXT = "মেডিকেল ভর্তি পরীক্ষার প্রস্তুতি—যেভাবে তোমার মস্তিষ্ক ভাবে।";
 
-export function TypewriterHero() {
+interface TypewriterHeroProps {
+  onStartClick?: () => void;
+}
+
+export function TypewriterHero({ onStartClick }: TypewriterHeroProps) {
   const [displayText, setDisplayText] = useState("");
   const [charIndex, setCharIndex] = useState(0);
 
@@ -37,13 +41,24 @@ export function TypewriterHero() {
       </p>
 
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-2">
-        <Link
-          href="/start"
-          className="px-6 py-3.5 rounded-xl bg-accent hover:bg-accent-hover text-white text-sm sm:text-base font-semibold flex items-center justify-center gap-2 transition-all shadow-sm"
-        >
-          <span>ফ্রি ডায়াগনস্টিক পরীক্ষা দাও</span>
-          <ArrowRight className="w-4 h-4" />
-        </Link>
+        {onStartClick ? (
+          <button
+            type="button"
+            onClick={onStartClick}
+            className="min-h-[44px] px-6 py-3.5 rounded-xl bg-accent hover:bg-accent-hover text-white text-sm sm:text-base font-semibold flex items-center justify-center gap-2 transition-all shadow-sm"
+          >
+            <span>ফ্রি ডায়াগনস্টিক পরীক্ষা দাও</span>
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        ) : (
+          <Link
+            href="/start"
+            className="px-6 py-3.5 rounded-xl bg-accent hover:bg-accent-hover text-white text-sm sm:text-base font-semibold flex items-center justify-center gap-2 transition-all shadow-sm"
+          >
+            <span>ফ্রি ডায়াগনস্টিক পরীক্ষা দাও</span>
+            <ArrowRight className="w-4 h-4" />
+          </Link>
+        )}
 
         <a
           href="#how-it-works"

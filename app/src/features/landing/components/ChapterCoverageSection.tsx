@@ -1,12 +1,14 @@
 import { NCTB_CHAPTERS } from "@/content/nctbSyllabus";
 import { QUESTIONS_BANK } from "@/content/questionsBank";
 import { toBanglaNumber } from "@/lib/utils";
-import { BookOpen } from "lucide-react";
 
-export function ChapterCoverageSection() {
-  const MIN_APPROVED = 30;
+interface ChapterCoverageSectionProps {
+  onSelectChapter?: (chapterId: number) => void;
+}
 
-  // Real question counts per chapter
+export function ChapterCoverageSection({ onSelectChapter }: ChapterCoverageSectionProps) {
+  const MIN_APPROVED = 3;
+
   const counts: Record<number, number> = {};
   QUESTIONS_BANK.forEach((q) => {
     counts[q.chapterId] = (counts[q.chapterId] || 0) + 1;
@@ -22,7 +24,7 @@ export function ChapterCoverageSection() {
           সম্পূর্ণ NCTB এইচএসসি জীববিজ্ঞান পাঠ্যক্রম
         </h2>
         <p className="text-sm text-ink/70 bn-text">
-          কোনো কৃত্রিম পরিসংখ্যান নয়; আমাদের ডেটাবেসে থাকা প্রতিটি ভেরিফাইড প্রশ্নের বাস্তব হিসাব।
+          কোনো কৃত্রিম পরিসংখ্যান নয়; আমাদের ডেটাবেসে থাকা প্রতিটি ভেরিফাইড প্রশ্নের বাস্তব হিসাব। প্রস্তুত অধ্যায়ে ক্লিক করেই পরীক্ষা শুরু করো।
         </p>
       </div>
 
@@ -30,13 +32,11 @@ export function ChapterCoverageSection() {
         {NCTB_CHAPTERS.map((ch) => {
           const count = counts[ch.id] || 0;
           const isUnlocked = count >= MIN_APPROVED;
+          const isInteractive = isUnlocked && Boolean(onSelectChapter);
 
-          return (
-            <div
-              key={ch.id}
-              className="p-3.5 rounded-xl border border-surface-border bg-surface-card flex items-center justify-between text-xs shadow-2xs"
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
+          const inner = (
+            <>
+              <div className="flex items-center gap-2.5 min-w-0 text-left">
                 <span className="w-6 h-6 rounded-md bg-ground border border-surface-border font-mono font-bold text-ink/70 flex items-center justify-center shrink-0">
                   {toBanglaNumber(ch.chapterNo)}
                 </span>
@@ -57,10 +57,32 @@ export function ChapterCoverageSection() {
                   </span>
                 ) : (
                   <span className="font-mono text-amber-800 text-[11px] bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 block">
-                    {toBanglaNumber(count)}/{toBanglaNumber(MIN_APPROVED)} প্রস্তুত
+                    প্রশ্ন যোগ হচ্ছে ({toBanglaNumber(count)}/{toBanglaNumber(MIN_APPROVED)})
                   </span>
                 )}
               </div>
+            </>
+          );
+
+          if (isInteractive && onSelectChapter) {
+            return (
+              <button
+                key={ch.id}
+                type="button"
+                onClick={() => onSelectChapter(ch.id)}
+                className="w-full p-3.5 rounded-xl border border-surface-border hover:border-accent/60 bg-surface-card flex items-center justify-between text-xs shadow-2xs transition-colors"
+              >
+                {inner}
+              </button>
+            );
+          }
+
+          return (
+            <div
+              key={ch.id}
+              className="p-3.5 rounded-xl border border-surface-border bg-surface-card flex items-center justify-between text-xs shadow-2xs"
+            >
+              {inner}
             </div>
           );
         })}

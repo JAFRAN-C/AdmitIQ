@@ -5,7 +5,11 @@ import Link from "next/link";
 import { Check, Sparkles, ArrowRight, X } from "lucide-react";
 import { toBanglaNumber } from "@/lib/utils";
 
-export function PricingWaitlistSection() {
+interface PricingWaitlistSectionProps {
+  onStartClick?: () => void;
+}
+
+export function PricingWaitlistSection({ onStartClick }: PricingWaitlistSectionProps) {
   const [showWaitlistModal, setShowWaitlistModal] = useState(false);
   const [waitlistEmail, setWaitlistEmail] = useState("");
   const [waitlistSuccess, setWaitlistSuccess] = useState(false);
@@ -68,13 +72,24 @@ export function PricingWaitlistSection() {
             </ul>
           </div>
 
-          <Link
-            href="/start"
-            className="w-full mt-8 py-3 rounded-xl border border-surface-border bg-ground hover:bg-surface-muted text-ink font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors"
-          >
-            <span>ফ্রি শুরু করো</span>
-            <ArrowRight className="w-4 h-4" />
-          </Link>
+          {onStartClick ? (
+            <button
+              type="button"
+              onClick={onStartClick}
+              className="w-full min-h-[44px] mt-8 py-3 rounded-xl border border-surface-border bg-ground hover:bg-surface-muted text-ink font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors"
+            >
+              <span>ফ্রি শুরু করো</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          ) : (
+            <Link
+              href="/start"
+              className="w-full mt-8 py-3 rounded-xl border border-surface-border bg-ground hover:bg-surface-muted text-ink font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors"
+            >
+              <span>ফ্রি শুরু করো</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          )}
         </div>
 
         {/* Pro Plan */}

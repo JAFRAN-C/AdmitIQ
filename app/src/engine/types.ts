@@ -1,3 +1,5 @@
+export type SignalNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
+
 export type NotePatternType =
   | "option_confusion"
   | "concept_difficulty"
@@ -20,23 +22,28 @@ export interface RawAttemptTelemetry {
   finalChoice: number | null;
   switches: OptionSwitch[];
   skipped: boolean;
+  skippedAtSec: number | null;
   returnedAfterSkip: boolean;
+  questionsBeforeReturn: number;
   answeredAtEnd: boolean;
   unanswered: boolean;
   isCorrect: boolean;
-  previousExamCorrect?: boolean; // Signal 10: Retake check
+  previousExamCorrect?: boolean | null;
 }
 
 export interface ClassifierConfig {
-  slowThresholdMs: number; // default: 6000ms
+  /** Student's own average time per question in the same exam (ms). */
+  examAvgTimeMs: number;
+  /** Question is slow when timeMs > examAvgTimeMs * slowMultiplier (default: 1.5). */
+  slowMultiplier?: number;
 }
 
 export interface ClassifiedSignal {
-  signalNumber: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
+  signalNumber: SignalNumber;
   noteType: NotePatternType;
   meaning: string;
   isHighRisk: boolean;
-  confusedOptionPair: [number, number] | null; // [from, to]
+  confusedOptionPair: [number, number] | null;
 }
 
 export interface PatternCatalogItem {
