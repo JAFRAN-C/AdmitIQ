@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { ExamReportSummary, PatternTile } from "@/engine/reportAggregator";
 import { toBanglaNumber, formatScoreBn } from "@/lib/utils";
 import { ArrowRight, BookOpen, AlertCircle, Award, RotateCcw } from "lucide-react";
+import { StudentShell } from "@/components/StudentShell";
 
 export default function ReportPage({ params }: { params: Promise<{ examId: string }> }) {
   const [report, setReport] = useState<ExamReportSummary | null>(null);
@@ -39,7 +40,8 @@ export default function ReportPage({ params }: { params: Promise<{ examId: strin
   }
 
   return (
-    <div className="space-y-6 pb-12">
+    <StudentShell>
+      <div className="space-y-6 pb-12">
       {/* 1. Header & Score Card */}
       <div className="bg-surface-card border border-surface-border rounded-2xl p-5 sm:p-6 shadow-sm space-y-4">
         <div className="flex items-center justify-between">
@@ -121,8 +123,9 @@ export default function ReportPage({ params }: { params: Promise<{ examId: strin
             </p>
           </div>
         )}
+      </div>
 
-        {/* 4. Three Plain Sentences */}
+      {/* 4. Three Plain Sentences */}
         <div className="bg-accent-light/50 border border-accent/20 rounded-xl p-4 space-y-2 text-sm text-ink/90 bn-text">
           <p>• <strong>কী ঘটল:</strong> {report.sentences.whatHappened}</p>
           <p>• <strong>কেন জরুরি:</strong> {report.sentences.whyItMatters}</p>
@@ -148,6 +151,6 @@ export default function ReportPage({ params }: { params: Promise<{ examId: strin
           </Link>
         </div>
       </div>
-    </div>
+    </StudentShell>
   );
 }

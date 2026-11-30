@@ -32,3 +32,19 @@ button, a, input, select {
   font-size: 1.05rem;
   line-height: 1.7;
 }
+
+@keyframes marquee {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-\[marquee_40s_linear_infinite\] {
+    animation: none;
+    overflow-x: auto;
+  }
+}

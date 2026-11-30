@@ -4,6 +4,8 @@ import { QUESTIONS_BANK } from "@/content/questionsBank";
 import { toBanglaNumber } from "@/lib/utils";
 import { ArrowRight, BookOpen, AlertCircle, CheckCircle2 } from "lucide-react";
 
+import { StudentShell } from "@/components/StudentShell";
+
 export default function ChaptersPage() {
   const MIN_APPROVED = 30;
 
@@ -17,7 +19,8 @@ export default function ChaptersPage() {
   const zoology = NCTB_CHAPTERS.filter((c) => c.subject === "zoology");
 
   return (
-    <div className="space-y-6 pb-12">
+    <StudentShell>
+      <div className="space-y-6 pb-12">
       <div className="space-y-1">
         <h1 className="text-xl sm:text-2xl font-bold font-heading text-ink">
           সিলেবাস ও অধ্যায় তালিকা
@@ -171,5 +174,6 @@ export default function ChaptersPage() {
         </div>
       </section>
     </div>
+    </StudentShell>
   );
 }

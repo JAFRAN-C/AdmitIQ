@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { Inter, Space_Grotesk, JetBrains_Mono, Noto_Sans_Bengali } from "next/font/google";
 import "./globals.css";
-import { Header } from "@/components/Header";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -44,10 +43,7 @@ export default function RootLayout({
       className={`${inter.variable} ${spaceGrotesk.variable} ${jetbrainsMono.variable} ${notoSansBengali.variable}`}
     >
       <body className="bg-ground text-ink min-h-screen flex flex-col font-body selection:bg-accent selection:text-white">
-        <Header />
-        <main className="flex-1 w-full max-w-md mx-auto px-4 py-4 sm:max-w-xl md:max-w-3xl">
-          {children}
-        </main>
+        {children}
       </body>
     </html>
   );

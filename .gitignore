@@ -8,3 +8,6 @@ out/
 app/.next/
 app/node_modules/
 legacy/medha-out/node_modules/
+*.tsbuildinfo
+medha-out/
+*.db
