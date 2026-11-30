@@ -1,11 +1,20 @@
 import Link from "next/link";
-import { CHAPTERS } from "@/content/chapters";
+import { NCTB_CHAPTERS } from "@/content/nctbSyllabus";
+import { QUESTIONS_BANK } from "@/content/questionsBank";
 import { toBanglaNumber } from "@/lib/utils";
-import { ArrowRight, BookOpen, CheckCircle2, Clock } from "lucide-react";
+import { ArrowRight, BookOpen, AlertCircle, CheckCircle2 } from "lucide-react";
 
 export default function ChaptersPage() {
-  const botany = CHAPTERS.filter((c) => c.paper === "1st_paper");
-  const zoology = CHAPTERS.filter((c) => c.paper === "2nd_paper");
+  const MIN_APPROVED = 30;
+
+  // Real question count per chapter from verified questions bank
+  const questionCounts: Record<number, number> = {};
+  QUESTIONS_BANK.forEach((q) => {
+    questionCounts[q.chapterId] = (questionCounts[q.chapterId] || 0) + 1;
+  });
+
+  const botany = NCTB_CHAPTERS.filter((c) => c.subject === "botany");
+  const zoology = NCTB_CHAPTERS.filter((c) => c.subject === "zoology");
 
   return (
     <div className="space-y-6 pb-12">
@@ -14,89 +23,151 @@ export default function ChaptersPage() {
           সিলেবাস ও অধ্যায় তালিকা
         </h1>
         <p className="text-sm text-ink/70 bn-text">
-          এইচএসসি জীববিজ্ঞান ১ম ও ২য় পত্রের ১৮টি মেডিকেল গুরুত্বপূর্ণ অধ্যায়
+          অফিসিয়াল NCTB এইচএসসি জীববিজ্ঞান ১ম ও ২য় পত্রের ২৪টি অধ্যায়। প্রতিটি অধ্যায়ে ন্যূনতম ৩০টি প্রশ্ন যুক্ত হলে শিক্ষার্থীরা পরীক্ষা দিতে পারে।
         </p>
       </div>
 
       {/* Botany */}
       <section className="space-y-3">
-        <div className="flex items-center gap-2 border-b border-surface-border pb-2">
-          <span className="w-2.5 h-2.5 rounded-full bg-accent" />
-          <h2 className="text-base font-semibold text-ink">
-            ১ম পত্র: উদ্ভিদবিজ্ঞান ({toBanglaNumber(botany.length)}টি অধ্যায়)
-          </h2>
+        <div className="flex items-center justify-between border-b border-surface-border pb-2">
+          <div className="flex items-center gap-2">
+            <span className="w-2.5 h-2.5 rounded-full bg-accent" />
+            <h2 className="text-base font-semibold text-ink">
+              ১ম পত্র: উদ্ভিদবিজ্ঞান ({toBanglaNumber(botany.length)}টি অধ্যায়)
+            </h2>
+          </div>
         </div>
 
         <div className="space-y-2.5">
-          {botany.map((ch) => (
-            <Link
-              key={ch.id}
-              href={`/exam/start?chapterId=${ch.id}`}
-              className="bg-surface-card border border-surface-border hover:border-accent/50 rounded-xl p-3.5 flex items-center justify-between transition-all group shadow-xs"
-            >
-              <div className="flex items-center gap-3">
-                <span className="w-7 h-7 rounded-lg bg-ground border border-surface-border text-xs font-mono font-bold flex items-center justify-center text-ink/80 group-hover:bg-accent group-hover:text-white transition-colors">
-                  {toBanglaNumber(ch.chapterNo)}
-                </span>
-                <div>
-                  <h3 className="text-sm font-semibold text-ink group-hover:text-accent transition-colors">
-                    {ch.nameBn}
-                  </h3>
-                  <span className="text-xs text-ink/60 font-mono">
-                    {ch.nameEn}
-                  </span>
-                </div>
-              </div>
+          {botany.map((ch) => {
+            const count = questionCounts[ch.id] || 0;
+            const isUnlocked = count >= MIN_APPROVED;
 
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-accent-light text-accent">
-                  পরীক্ষা দাও
+            return isUnlocked ? (
+              <Link
+                key={ch.id}
+                href={`/exam/start?chapterId=${ch.id}`}
+                className="bg-surface-card border border-surface-border hover:border-accent/50 rounded-xl p-3.5 flex items-center justify-between transition-all group shadow-xs"
+              >
+                <div className="flex items-center gap-3">
+                  <span className="w-7 h-7 rounded-lg bg-ground border border-surface-border text-xs font-mono font-bold flex items-center justify-center text-ink/80 group-hover:bg-accent group-hover:text-white transition-colors">
+                    {toBanglaNumber(ch.chapterNo)}
+                  </span>
+                  <div>
+                    <h3 className="text-sm font-semibold text-ink group-hover:text-accent transition-colors">
+                      {ch.nameBn}
+                    </h3>
+                    <span className="text-xs text-ink/60 font-mono">
+                      {ch.nameEn} • {toBanglaNumber(count)}টি প্রশ্ন
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-accent-light text-accent">
+                    পরীক্ষা দাও
+                  </span>
+                  <ArrowRight className="w-4 h-4 text-ink/40 group-hover:text-accent transition-colors" />
+                </div>
+              </Link>
+            ) : (
+              <div
+                key={ch.id}
+                className="bg-surface-card/60 border border-surface-border/60 rounded-xl p-3.5 flex items-center justify-between opacity-80"
+              >
+                <div className="flex items-center gap-3">
+                  <span className="w-7 h-7 rounded-lg bg-ground border border-surface-border text-xs font-mono font-bold flex items-center justify-center text-ink/40">
+                    {toBanglaNumber(ch.chapterNo)}
+                  </span>
+                  <div>
+                    <h3 className="text-sm font-semibold text-ink/70">
+                      {ch.nameBn}
+                    </h3>
+                    <span className="text-xs text-ink/50 font-mono">
+                      {ch.nameEn}
+                    </span>
+                  </div>
+                </div>
+
+                <span className="inline-flex items-center gap-1 text-xs font-mono font-medium px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200">
+                  <AlertCircle className="w-3 h-3 text-amber-600" />
+                  <span>প্রশ্ন যোগ হচ্ছে ({toBanglaNumber(count)}/{toBanglaNumber(MIN_APPROVED)})</span>
                 </span>
-                <ArrowRight className="w-4 h-4 text-ink/40 group-hover:text-accent transition-colors" />
               </div>
-            </Link>
-          ))}
+            );
+          })}
         </div>
       </section>
 
       {/* Zoology */}
       <section className="space-y-3">
-        <div className="flex items-center gap-2 border-b border-surface-border pb-2">
-          <span className="w-2.5 h-2.5 rounded-full bg-emerald-600" />
-          <h2 className="text-base font-semibold text-ink">
-            ২য় পত্র: প্রাণিবিজ্ঞান ({toBanglaNumber(zoology.length)}টি অধ্যায়)
-          </h2>
+        <div className="flex items-center justify-between border-b border-surface-border pb-2">
+          <div className="flex items-center gap-2">
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-600" />
+            <h2 className="text-base font-semibold text-ink">
+              ২য় পত্র: প্রাণিবিজ্ঞান ({toBanglaNumber(zoology.length)}টি অধ্যায়)
+            </h2>
+          </div>
         </div>
 
         <div className="space-y-2.5">
-          {zoology.map((ch) => (
-            <Link
-              key={ch.id}
-              href={`/exam/start?chapterId=${ch.id}`}
-              className="bg-surface-card border border-surface-border hover:border-accent/50 rounded-xl p-3.5 flex items-center justify-between transition-all group shadow-xs"
-            >
-              <div className="flex items-center gap-3">
-                <span className="w-7 h-7 rounded-lg bg-ground border border-surface-border text-xs font-mono font-bold flex items-center justify-center text-ink/80 group-hover:bg-emerald-600 group-hover:text-white transition-colors">
-                  {toBanglaNumber(ch.chapterNo)}
-                </span>
-                <div>
-                  <h3 className="text-sm font-semibold text-ink group-hover:text-emerald-700 transition-colors">
-                    {ch.nameBn}
-                  </h3>
-                  <span className="text-xs text-ink/60 font-mono">
-                    {ch.nameEn}
-                  </span>
-                </div>
-              </div>
+          {zoology.map((ch) => {
+            const count = questionCounts[ch.id] || 0;
+            const isUnlocked = count >= MIN_APPROVED;
 
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700">
-                  পরীক্ষা দাও
+            return isUnlocked ? (
+              <Link
+                key={ch.id}
+                href={`/exam/start?chapterId=${ch.id}`}
+                className="bg-surface-card border border-surface-border hover:border-emerald-500/50 rounded-xl p-3.5 flex items-center justify-between transition-all group shadow-xs"
+              >
+                <div className="flex items-center gap-3">
+                  <span className="w-7 h-7 rounded-lg bg-ground border border-surface-border text-xs font-mono font-bold flex items-center justify-center text-ink/80 group-hover:bg-emerald-600 group-hover:text-white transition-colors">
+                    {toBanglaNumber(ch.chapterNo)}
+                  </span>
+                  <div>
+                    <h3 className="text-sm font-semibold text-ink group-hover:text-emerald-700 transition-colors">
+                      {ch.nameBn}
+                    </h3>
+                    <span className="text-xs text-ink/60 font-mono">
+                      {ch.nameEn} • {toBanglaNumber(count)}টি প্রশ্ন
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700">
+                    পরীক্ষা দাও
+                  </span>
+                  <ArrowRight className="w-4 h-4 text-ink/40 group-hover:text-emerald-700 transition-colors" />
+                </div>
+              </Link>
+            ) : (
+              <div
+                key={ch.id}
+                className="bg-surface-card/60 border border-surface-border/60 rounded-xl p-3.5 flex items-center justify-between opacity-80"
+              >
+                <div className="flex items-center gap-3">
+                  <span className="w-7 h-7 rounded-lg bg-ground border border-surface-border text-xs font-mono font-bold flex items-center justify-center text-ink/40">
+                    {toBanglaNumber(ch.chapterNo)}
+                  </span>
+                  <div>
+                    <h3 className="text-sm font-semibold text-ink/70">
+                      {ch.nameBn}
+                    </h3>
+                    <span className="text-xs text-ink/50 font-mono">
+                      {ch.nameEn}
+                    </span>
+                  </div>
+                </div>
+
+                <span className="inline-flex items-center gap-1 text-xs font-mono font-medium px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200">
+                  <AlertCircle className="w-3 h-3 text-amber-600" />
+                  <span>প্রশ্ন যোগ হচ্ছে ({toBanglaNumber(count)}/{toBanglaNumber(MIN_APPROVED)})</span>
                 </span>
-                <ArrowRight className="w-4 h-4 text-ink/40 group-hover:text-emerald-700 transition-colors" />
               </div>
-            </Link>
-          ))}
+            );
+          })}
         </div>
       </section>
     </div>
