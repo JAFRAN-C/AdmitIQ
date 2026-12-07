@@ -14,7 +14,17 @@ export async function generateRetakeFromNotes(
   notes: StoredExamNoteEntry[],
   targetCount: number = 5
 ): Promise<AiRetakeClientResult> {
-  const targets = selectRetakeNoteTargets(exam.attempts, notes, targetCount);
+  // One retake question for EVERY question the student got wrong or left unanswered (max 10 per request).
+  // If they got nothing wrong, fall back to the riskiest `targetCount` questions.
+ const presentSignalCount = new Set(
+  exam.attempts.map((attempt) => attempt.signalNumber)
+).size;
+
+const count = Math.min(
+  Math.max(targetCount, presentSignalCount),
+  10
+);
+  const targets = selectRetakeNoteTargets(exam.attempts, notes, count);
   const focusTopics = Array.from(new Set(targets.map((t) => t.topic)));
 
   try {

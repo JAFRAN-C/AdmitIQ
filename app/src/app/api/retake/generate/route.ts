@@ -2,7 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getAiProvider } from "@/ai/providerFactory";
 import { generateAiRetakeQuestions } from "@/retake/generateRetakeService";
+import {
+  generateRetakeWithCustomModel,
+  isCustomModelConfigured,
+} from "@/ai/customModelClient";
 import { RetakeNoteTarget } from "@/retake/retakePrompts";
+import { Question } from "@/content/types";
 
 const targetSchema = z.object({
   questionId: z.string().min(1),
@@ -10,6 +15,7 @@ const targetSchema = z.object({
   originalQuestionText: z.string().min(1),
   options: z.tuple([z.string(), z.string(), z.string(), z.string()]),
   correctIndex: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]),
+  studentChoiceIndex: z.number().int().min(0).max(3).nullable().optional(),
   explanation: z.string(),
   signalNumber: z.union([
     z.literal(1),
@@ -42,6 +48,8 @@ const requestSchema = z.object({
   targets: z.array(targetSchema).min(1).max(10),
 });
 
+export const maxDuration = 300; // custom model generates one question at a time
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
@@ -54,19 +62,46 @@ export async function POST(req: NextRequest) {
     }
 
     const { chapterId, chapterNameBn, targets } = parsed.data;
-    const provider = getAiProvider();
-    const outcome = await generateAiRetakeQuestions(
-      provider,
-      chapterId,
-      chapterNameBn,
-      targets as RetakeNoteTarget[]
-    );
 
+    const allTargets = targets as RetakeNoteTarget[];
+    let questions: Question[] = [];
+    let remaining = allTargets;
+    let source = "ai_provider";
+    let lastError: string | undefined;
+
+    // 1) Fine-tuned Colab model (only if MODEL_SERVER_URL is set)
+    if (isCustomModelConfigured()) {
+      const custom = await generateRetakeWithCustomModel(chapterId, allTargets);
+      questions = custom.questions;
+      remaining = custom.missing;
+      lastError = custom.error;
+      if (questions.length > 0) source = "custom_model";
+    }
+
+    // 2) Anything the model missed -> hosted Groq model (or the offline fallback)
+    if (remaining.length > 0) {
+      const provider = getAiProvider();
+      const outcome = await generateAiRetakeQuestions(
+        provider,
+        chapterId,
+        chapterNameBn,
+        remaining
+      );
+      if (outcome.status === "ready") {
+        questions = [...questions, ...outcome.questions];
+        source = source === "custom_model" ? "custom_model+ai_provider" : "ai_provider";
+      } else {
+        lastError = outcome.error ?? lastError;
+      }
+    }
+
+    const ready = questions.length > 0;
     return NextResponse.json({
-      success: outcome.status === "ready",
-      status: outcome.status,
-      questions: outcome.questions,
-      error: outcome.error,
+      success: ready,
+      status: ready ? "ready" : "failed",
+      questions,
+      source,
+      error: ready ? undefined : lastError,
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "অজ্ঞাত ত্রুটি";
